@@ -1,5 +1,5 @@
 # tests/bot.gd に面を遊ばせ、入力の列を data/replays/<面>.json に書く(AC-4・--smoke・テストの記録)。結果の大きさと events の数を印字する。
-# 実行: python tools/gd.py run res://tools/record_replay.gd [面 [秒]]   既定は 1-1 を 120 秒。
+# 実行: python tools/gd.py run res://tools/record_replay.gd [面 [秒]]   既定は 1-1 を、時間切れ(stage_end)まで。秒を渡すとそこで切る。
 extends SceneTree
 
 const B := preload("res://core/balance.gd")
@@ -12,7 +12,7 @@ const Bot := preload("res://tests/bot.gd")
 func _initialize() -> void:
 	var args := OS.get_cmdline_user_args()
 	var id: String = args[0] if args.size() > 0 else "1-1"
-	var seconds := args[1].to_int() if args.size() > 1 else 120
+	var seconds := args[1].to_int() if args.size() > 1 else 100000
 	var catalog: Dictionary = StageStore.load_catalog()["catalog"]
 	var loaded := StageStore.load_stage(id, catalog)
 	if not loaded["errors"].is_empty():
@@ -25,6 +25,8 @@ func _initialize() -> void:
 	var counts := {}
 	var ev: Array = []
 	for i in seconds * B.TICK_HZ:
+		if w.state() != "playing":
+			break
 		var input := bot.decide(w.snapshot(), ev)
 		inputs.append(input)
 		w.step(input)
@@ -35,6 +37,6 @@ func _initialize() -> void:
 	var f := FileAccess.open("res://data/replays/%s.json" % id, FileAccess.WRITE)
 	f.store_string(JSON.stringify(doc) + "\n")
 	f.close()
-	print("RECORD %s ticks=%d segments=%d size=%.3f mass=%.3f x=%.0f %s" % [id, inputs.size(), doc["inputs"].size(),
-		w.twister.size, w.twister.mass, w.twister.x, counts])
+	print("RECORD %s ticks=%d segments=%d size=%.3f mass=%.3f x=%.0f state=%s grade=%s %s" % [id, inputs.size(), doc["inputs"].size(),
+		w.twister.size, w.twister.mass, w.twister.x, w.state(), w.grade, counts])
 	quit(0)

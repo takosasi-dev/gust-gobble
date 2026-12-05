@@ -13,6 +13,9 @@ var by_kind := {}  # 種類 → [数, 重さ]
 var recent: Array = []  # 最新 ORBIT_MAX 個の {kind, n}(n は巻き込んだ通し番号。ui が回す位置を決めるのに使う)
 var serial := 0
 var best_milestone := -1  # 越えた MILESTONES の添字(縮んでも戻さない)
+var facing := 1  # 最後に動いた向き(吐く向き)
+var spit_ready := 0  # この tick から吐ける
+var biggest := ""  # 巻き込んだ中で一番大きい物の種類(結果の画面)
 
 
 func _init(start_x: float) -> void:
@@ -29,14 +32,15 @@ func max_speed() -> float:
 	return v * (B.SUCK_SLOW if suck else 1.0)
 
 
-## 1 tick 動かす。move は -1・0・1。面の端は見えない壁(§10)。
-func step_move(move: int, width: float) -> void:
+## 1 tick 動かす。move は -1・0・1。drift は扇風機の風(px / 秒、速さとは別に足す)。面の端は見えない壁(§10)。
+func step_move(move: int, width: float, drift: float = 0.0) -> void:
 	var dt := 1.0 / B.TICK_HZ
 	if move != 0:
+		facing = move
 		vel = move_toward(vel, move * max_speed(), B.ACCEL * dt)
 	else:
 		vel = move_toward(vel, 0.0, B.FRICTION * dt)
-	x += vel * dt
+	x += (vel + drift) * dt
 	var lo := half_w()
 	var hi := width - half_w()
 	if x < lo or x > hi:

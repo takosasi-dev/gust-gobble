@@ -30,7 +30,10 @@ static func play(stage_id: String, each_ticks: int = 0) -> Dictionary:
 func test_ac2_bundled_data_passes() -> bool:
 	var cat := StageStore.load_catalog()
 	eq(cat["errors"], [], "props.json の検査")
-	eq(cat["catalog"].size(), 10, "Phase 1 の小物 10 種")
+	var types := {}
+	for k: String in cat["catalog"]:
+		types[cat["catalog"][k]["type"]] = int(types.get(cat["catalog"][k]["type"], 0)) + 1
+	eq(types, {"prop": 10, "part": 3, "building": 2}, "小物 10 種・建物の部品 3 種・建物 2 種(物置・家)")
 	var ids := StageStore.list_ids()
 	ok(ids.has("1-1"), "1-1 がある")
 	for id: String in ids:
@@ -83,6 +86,37 @@ func test_stage_check_rejects_bad() -> bool:
 	d = base.duplicate(true)
 	d.erase("target_size")
 	ok(not StageStore.validate_stage(d, cat).is_empty(), "目標の大きさが無い")
+	d = base.duplicate(true)
+	d["buildings"] = [{"kind": "shed", "x": 500}]
+	d["hazards"] = [{"kind": "water_truck", "x": 300, "dir": -1}, {"kind": "windbreak", "x": 600}, {"kind": "fan", "x": 900, "dir": 1}]
+	eq(StageStore.validate_stage(d, cat), [], "建物と邪魔物のある正しい面")
+	var bads := [["buildings", [{"kind": "can", "x": 500}], "物を建物に置いた"],
+		["props", [{"kind": "shed", "x": 500}], "建物を物に置いた"],
+		["props", [{"kind": "roof_panel", "x": 500}], "部品を面に置いた"],
+		["buildings", [{"kind": "shed", "x": 2000}], "面の外の建物"],
+		["hazards", [{"kind": "tank", "x": 300}], "知らない邪魔物"],
+		["hazards", [{"kind": "fan", "x": 300}], "扇風機に向きが無い"],
+		["hazards", [{"kind": "water_truck", "x": 300, "dir": 0}], "放水車の向きが 0"]]
+	for b: Array in bads:
+		var e := base.duplicate(true)
+		e[b[0]] = b[1]
+		ok(not StageStore.validate_stage(e, cat).is_empty(), b[2])
+	return true
+
+
+func test_catalog_parts_and_buildings_checked() -> bool:
+	var prop := {"kind": "x", "size": 1.0, "mass": 1.0, "area": 1, "sprite": "trash_can"}
+	var part := {"kind": "p", "size": 0.9, "mass": 1.0, "area": 1, "color": "plank"}
+	var bld := {"kind": "b", "size": 1.8, "area": 1, "color": "plank", "parts": [["p", 2]]}
+	var doc := {"version": 1, "props": [prop], "parts": [part], "buildings": [bld]}
+	eq(StageStore.validate_catalog(doc, true), [], "正しい表")
+	var cases := [["parts", "size", 0, "部品の size が 0"], ["parts", "color", "", "部品の色が無い"], ["buildings", "parts", [], "部品が無い建物"],
+		["buildings", "parts", [["nope", 1]], "知らない部品"], ["buildings", "parts", [["p", 0]], "部品の数が 0"],
+		["buildings", "size", 0.5, "部品より小さい建物"], ["parts", "kind", "x", "props と kind が重複"]]
+	for c: Array in cases:
+		var d := doc.duplicate(true)
+		d[c[0]][0][c[1]] = c[2]
+		ok(not StageStore.validate_catalog(d, true).is_empty(), c[3])
 	return true
 
 
@@ -163,4 +197,27 @@ func test_snapshot_near_and_time() -> bool:
 	eq(s["time_left_ticks"], int(w.stage["time_seconds"]) * B.TICK_HZ, "残り時間")
 	for k: String in ["twister", "props_near", "recent_gobbled", "hazards", "time_left_ticks", "tick"]:
 		ok(s.has(k), "snapshot に %s(§9.3)" % k)
+	return true
+
+
+func test_1_1_phase2_section_playthrough() -> bool:
+	# 1-1 の右の区画を記録のとおり通す: 放水を浴びて吐き返す → 防風壁を吐いて壊す → 扇風機の向かい風 → 物置が揺れて割れる → 家を吐いて割る → 時間切れと評価
+	var r := play("1-1")
+	var w: World = r["world"]
+	var ev: Array = r["events"]
+	var hits: Array = ev.filter(func(e: Dictionary) -> bool: return e["type"] == "spit_hit").map(func(e: Dictionary) -> String: return e["target"])
+	for target: String in ["water_truck", "windbreak", "building"]:
+		ok(target in hits, "吐いた物が %s に当たる" % target)
+	var warn: Array = ev.filter(func(e: Dictionary) -> bool: return e["type"] == "building_warn")
+	var brk: Array = ev.filter(func(e: Dictionary) -> bool: return e["type"] == "building_break" and int(e["id"]) == 0)
+	ok(warn.size() >= 1 and brk.size() == 1, "物置が揺れて割れる")
+	if warn.size() >= 1 and brk.size() == 1:
+		ok(int(brk[0]["tick"]) - int(warn[-1]["tick"]) >= B.BREAK_WARN_TICKS, "揺れの予兆の後に割れる")
+	eq(w.hazards.map(func(h: Dictionary) -> String: return h["state"]), ["stopped", "broken", "active"], "放水車は止まり・防風壁は壊れ・扇風機は動いたまま")
+	eq(w.buildings.map(func(b: Dictionary) -> String: return b["state"]), ["broken", "broken"], "建物は両方割れた")
+	eq(ev.filter(func(e: Dictionary) -> bool: return e["type"] == "time_low").size(), 1, "残り 10 秒")
+	var ends: Array = ev.filter(func(e: Dictionary) -> bool: return e["type"] == "stage_end")
+	eq(ends.size(), 1, "時間切れ")
+	eq(w.state(), "ended", "終わり")
+	ok(not ends.is_empty() and ends[0]["grade"] in ["S", "A", "B"], "目標に届いて C でない")
 	return true

@@ -34,6 +34,8 @@ func test_every_prop_has_8_direction_sheet() -> bool:
 	var cat: Dictionary = StageStore.load_catalog()["catalog"]
 	ok(cat.size() >= 10, "小物 10 種")
 	for k: String in cat:
+		if cat[k]["type"] != "prop":
+			continue  # 建物と部品は Phase 5 まで図形(test_shape_colors_in_palette)
 		var name: String = cat[k]["sprite"]
 		var s := Sprites.load_sheet(name)
 		ok(not s.is_empty(), "%s のシートを読めない" % name)
@@ -59,4 +61,16 @@ func test_palette_matches_art_src() -> bool:
 	for m in re.search_all(text):
 		py[m.get_string(1)] = m.get_string(2).to_upper()
 	eq(py, Kit.PALETTE, "palette.py と ui/kit.gd の色")
+	return true
+
+
+func test_shape_colors_in_palette() -> bool:
+	# 図形で描く建物と部品の色の名前が、色の表にある
+	var cat: Dictionary = StageStore.load_catalog()["catalog"]
+	var shapes := 0
+	for k: String in cat:
+		if cat[k]["type"] != "prop":
+			shapes += 1
+			ok(Kit.PALETTE.has(cat[k]["color"]), "%s の色 %s が色の表に無い" % [k, cat[k]["color"]])
+	ok(shapes >= 2, "建物と部品がある")
 	return true

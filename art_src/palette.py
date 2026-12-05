@@ -33,4 +33,7 @@ PALETTE = {
     "vend_dark": "#8E2A20",  # 自販機の影の面
     "glass": "#7FB8D4",  # 自販機の窓
     "panel": "#E8E4D8",  # 自販機の札
+    "roof": "#8C3B2E",  # 物置の屋根(Phase 2 は図形)
+    "plank": "#C9B48A",  # 物置の壁板
+    "door": "#5B6E8C",  # 物置の戸
 }

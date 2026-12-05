@@ -28,6 +28,31 @@ const CORE_RADIUS := 0.2  # 半径がこれ(大きさを 1 とした割合)未�
 const SPEED_BY_SIZE := 0.15  # 最高速 = SPEED_BASE × (1 + これ × (大きさ − SIZE_BASE))
 const CELL_PX := 256  # 空間の格子の帯の幅(px)
 const MILESTONES := [2, 5, 10, 20, 50, 100]  # 大きく出す区切り(m)
+const BREAK_WARN_TICKS := 48  # FR-7: 建物が割れる前に揺れる長さ(予兆。これより早く割れない)
+const WATER_DRAIN := 2.0  # FR-9: 放水に当たっている間、毎秒失う重さ
+const SPIT_COOLDOWN := 60  # FR-8: 吐いてから次に吐けるまで(tick)
+const SPIT_IGNORE_TICKS := 90  # §10: 吐いた物をこの間は吸わない
+const S_MUL := 2.0  # §9.8: 目標のこの倍以上で S
+const A_MUL := 1.4  # 目標のこの倍以上で A
+
+# ---------- 仕様書に無い値(Phase 2 で足した。どれも目安) ----------
+const TIME_LOW_SECONDS := 10  # FR-12: 残りがこの秒で表示を変える(time_low)
+const HITSTOP_BREAK := 8  # 建物が割れた時に core を止める tick
+const BREAK_FLY_TICKS := 50  # 割れた部品が地面に着くまで
+const BREAK_SPREAD := 1.6  # 部品が散る幅 = 建物の幅 × これ
+const BREAK_FROM_DROP := 0.6  # 部品が出る高さの差(端の部品ほど低い所から。建物の高さに掛ける)
+const BREAK_ARC := 0.3  # 部品が飛ぶ弧の高さ(建物の高さに掛ける)
+const BUILDING_H := 0.9  # 建物の高さ = 大きさ(m)× これ(部品が出る高さと、図形の高さ)
+const SPIT_DIST := 3.5  # 吐いた物が飛ぶ距離 = 大きさ(m)× これ(SCATTER_DIST_MAX_PX で止める)
+const SPIT_TICKS := 40  # 吐いた物が地面に着くまで
+const SPIT_ARC := 0.5  # 吐いた物の弧の高さ = 大きさ(m)× これ
+const TRUCK_HALF_PX := 120.0  # 放水車の半幅
+const WATER_REACH_PX := 640.0  # 放水車の前の端から、水が届く長さ
+const WALL_HALF_PX := 16.0  # 防風壁の半幅(大きさに関係なく通れない、FR-10)
+const WALL_H_PX := 320.0  # 防風壁の高さ(図形)
+const FAN_HALF_PX := 60.0  # 大型扇風機の半幅
+const FAN_REACH_PX := 960.0  # 扇風機の前の端から、風が届く長さ
+const FAN_SPEED := 200.0  # 風が竜巻を押す速さ(px / 秒。動く速さとは別に足す)
 
 # ---------- 仕様書に無い値(Phase 1 で足した。どれも目安) ----------
 const SPEED_BASE := 360.0  # 大きさ 1 の最高速(px / 秒)
@@ -56,6 +81,19 @@ const CAM_FOLLOW := 6.0  # カメラが追う速さ(1 / 秒)
 const CAM_LEAD := 0.3  # 竜巻を画面の真ん中から横の半分のこの割合より外へ出さない
 const GROUND_STRIPE_PX := 160.0  # 動きが分かるように地面に引く縞の間
 const NEAR_MARGIN_PX := 160.0  # 画面の端の外も少し描く
+# Phase 2 の画面(形だけの図形。絵は Phase 5)
+const WARN_SHAKE_PX := 5.0  # 揺れている建物の横ずれ(割れる直前ほど大きい)
+const WARN_SHAKE_HZ := 18.0
+const TRUCK_H_PX := 110.0  # 放水車の高さ
+const WATER_FROM := 0.75  # 水が出る高さ(放水車の高さに掛ける)
+const WATER_ALPHA := 0.45
+const FAN_H_PX := 200.0  # 扇風機の羽の中心の高さ
+const FAN_SPIN := 9.0  # 羽の回る速さ(rad / 秒)
+const WIND_LINES := 5  # 風の筋の数
+const WIND_LINE_SPEED := 600.0  # 風の筋が流れる速さ(px / 秒)
+const TIME_LOW_SCALE := 1.4  # 残り 10 秒の数字の大きさ
+const RESULT_WAIT_MS := 800  # 結果の画面で、やり直しを受け付けるまで(押しっぱなしで飛ばさない)
+const RESULT_ROWS_MAX := 10  # 結果の画面に並べる種類の数
 
 # 竜巻の体(ui/funnel.gd)。長さは「竜巻の大きさ(m)× 1 m の px」に掛ける倍率
 const FUNNEL_HEIGHT := 2.2  # 高さ
@@ -95,6 +133,8 @@ const FLASH_MS := 90  # 弾いた物を白く光らせる長さ
 const SIZE_BUMP_MS := 200  # 大きさの数字が跳ねる長さ(FR-6)
 const SIZE_BUMP_SCALE := 0.35
 const MILESTONE_MS := 1600  # 区切りの大きな表示
+const SHAKE_BREAK := 10.0  # 建物が割れた時の揺れ(px)
+const SHAKE_HIT := 5.0  # 吐いた物が当たった時
 
 # 効果音(audio/sfx.gd)
 const SFX_VOLUME_DB := -6.0

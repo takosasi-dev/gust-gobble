@@ -1,4 +1,4 @@
-"""仮の効果音 4 つを合成して assets/sfx/<名前>.wav に書く。標準ライブラリだけ・乱数は種を固定(何度回しても同じバイト列)。
+"""仮の効果音 10 個を合成して assets/sfx/<名前>.wav に書く。標準ライブラリだけ・乱数は種を固定(何度回しても同じバイト列)。
 16bit PCM・モノラル・44100 Hz。Phase 5 で作り込む(仕様書 §12)。
 写し元: knock-chain の tools/gen_sfx.py(コミット 533c192。元は parry-duel の tools/gen_sfx.py)。合成の部品を写し、音はこのゲームの物にした。
     python tools/gen_sfx.py
@@ -167,8 +167,60 @@ def milestone():
     return reverb(out, 0.3, size=0.72, damp=0.4, wet=0.22)
 
 
+def spit():
+    # 吐く「ブフッ」: 短い風の吹き出し + 下がる胴
+    out = silence(0.22)
+    hiss(random.Random(51), out, 0, 0.2, 2200, 500, 1.4, decay=14)
+    mix(out, thump(0.12, 180, 90, 22, 1.8), gain=0.6)
+    return lowpass(out, 5000)
+
+
+def whiff():
+    # 空振り(巻き込んだ物が無い時に吐いた、§10): 細く短い息だけ
+    out = silence(0.12)
+    hiss(random.Random(61), out, 0, 0.12, 1800, 900, 2.5, decay=26)
+    return lowpass(out, 4000)
+
+
+def crash():
+    # 割れる・当たる「ガシャン」: 割れるノイズの塊 + 低い胴 + 響き
+    out = silence(0.5)
+    mix(out, thump(0.3, 110, 45, 9, 2.6), gain=0.8)
+    for i, at in enumerate((0.0, 0.03, 0.07)):
+        mix(out, burst(71 + i, 0.25, 5000, 1200, 0.8, 14), at=at, gain=0.5 - 0.12 * i)
+    lowpass(out, 7000)
+    return reverb(out, 0.2, size=0.65, damp=0.4, wet=0.2)
+
+
+def warn():
+    # 建物が揺れ始めた「ゴゴゴ」: 低いうなり(BREAK_WARN_TICKS の 0.4 秒に収まる長さ)
+    out = silence(0.38)
+    hiss(random.Random(81), out, 0, 0.38, 90, 160, 1.2, decay=2, mode=0)
+    tone(out, 0, 0.38, 55, 70, gain=0.5, decay=2)
+    return drive(norm(out), 1.8)
+
+
+def time_low():
+    # 残り 10 秒「ピッピッ」
+    out = silence(0.34)
+    for at in (0.0, 0.18):
+        tone(out, at, 0.12, 1320, gain=0.6, decay=12, attack=0.004)
+    return out
+
+
+def end():
+    # 時間切れ「ジャーン」: 下がっていく和音
+    out = silence(1.0)
+    for f, gain in [(523.25, 1.0), (659.25, 0.7), (783.99, 0.6), (1046.5, 0.3)]:
+        tone(out, 0.0, 0.95, f, f * 0.94, gain=gain * 0.6, decay=3, attack=0.01)
+    lowpass(out, 6500)
+    return reverb(out, 0.3, size=0.72, damp=0.4, wet=0.22)
+
+
 # (名前, 作り方, 最大振幅 dBFS)
-SOUNDS = [("pull", pull, -16), ("gobble", gobble, -8), ("bump", bump, -4), ("milestone", milestone, -3)]
+SOUNDS = [("pull", pull, -16), ("gobble", gobble, -8), ("bump", bump, -4), ("milestone", milestone, -3),
+          ("spit", spit, -6), ("whiff", whiff, -14), ("crash", crash, -3), ("warn", warn, -8), ("time_low", time_low, -8),
+          ("end", end, -4)]
 
 
 def finish(buf, peak_db):

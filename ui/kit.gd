@@ -35,6 +35,9 @@ const PALETTE := {
 	"vend_dark": "#8E2A20",
 	"glass": "#7FB8D4",
 	"panel": "#E8E4D8",
+	"roof": "#8C3B2E",
+	"plank": "#C9B48A",
+	"door": "#5B6E8C",
 }
 
 
@@ -49,4 +52,19 @@ const UI := {
 	"line": Color("#1A1420"),
 	"milestone": Color("#F2D04A"),
 	"error": Color("#F4F7FA"),
+	"time_low": Color("#FF6A4D"),  # 残り 10 秒(FR-12)
+	"done": Color("#8EE07A"),  # 目標に届いた
+	"dim": Color(0.07, 0.06, 0.1, 0.72),  # 結果の画面の下地
+	"grade": Color("#F2D04A"),
+	# 邪魔する物と建物の窓(Phase 2 は図形。絵は Phase 5)
+	"truck": Color("#C8453B"),
+	"truck_tank": Color("#B8BEC6"),
+	"truck_cab": Color("#E8E4D8"),
+	"water": Color("#5AA9E6"),
+	"wall": Color("#6E7F5A"),
+	"wall_stripe": Color("#F2D04A"),
+	"fan": Color("#4A4A52"),
+	"fan_blade": Color("#B8BEC6"),
+	"wind_line": Color(0.95, 0.97, 1.0, 0.35),
+	"window": Color("#7FB8D4"),
 }

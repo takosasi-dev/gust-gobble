@@ -1,5 +1,6 @@
 # 自動で遊ぶ bot: snapshot だけを見て、進む向きの先の飲める物へ動く。一度弾かれた物(壁)の向こうの物は狙わない。
 # 先に無ければ後ろへ戻り、何も無ければ探す向きへ進んで、飲めない物に突き当たったら返す。狙いが吸う範囲の外なら強く吸う。
+# 吐く: 進む向きの先の吐ける距離に、立っている防風壁・飲めない建物があるか、放水を浴びている時は、そちらを向いて吐く。
 # tools/record_replay.gd(1-1 の記録を作る)・tests/stress.gd・テストが使う。飲めるかは core の Gobble.can_absorb(INV-2)で見る。
 extends RefCounted
 
@@ -26,6 +27,9 @@ func decide(snap: Dictionary, events: Array = []) -> Dictionary:
 	var tx: float = t["x"]
 	var size: float = t["size"]
 	var half := B.TWISTER_HALF_W * size * B.SCREEN_PX_PER_M
+	var aim := _spit_aim(snap, tx, size)
+	if aim != 0:
+		return {"move": aim, "suck": false, "spit": true}
 	var walls: Array = []
 	var known_walls: Array = []
 	var foods: Array = []
@@ -67,6 +71,22 @@ func decide(snap: Dictionary, events: Array = []) -> Dictionary:
 				explore = -explore
 				break
 	return {"move": explore, "suck": false}
+
+
+## 吐く相手の向き(-1・1)。いなければ 0。
+func _spit_aim(snap: Dictionary, tx: float, size: float) -> int:
+	var reach := minf(B.SPIT_DIST * size * B.SCREEN_PX_PER_M, B.SCATTER_DIST_MAX_PX) * 0.9
+	for h: Dictionary in snap.get("hazards", []):
+		var dx: float = float(h["x"]) - tx
+		if h["state"] != "active" or absf(dx) > reach:
+			continue
+		if (h["kind"] == "windbreak" and dx * explore > 0.0) or (h["kind"] == "water_truck" and h["hitting"]):
+			return 1 if dx > 0.0 else -1
+	for b: Dictionary in snap.get("buildings", []):
+		var dx: float = float(b["x"]) - tx
+		if b["state"] != "broken" and not Gobble.can_absorb(float(b["size"]), size) and dx * explore > 0.0 and absf(dx) <= reach:
+			return explore
+	return 0
 
 
 static func _blocked(tx: float, fx: float, walls: Array) -> bool:

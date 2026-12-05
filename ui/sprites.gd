@@ -1,8 +1,10 @@
 # assets/sprites/<物>.json(共通 §5.3 の形)とシートから SpriteFrames を組む(インポーターは作らない)。
-# 足元の点(pivot)と印(marks)はコマごとに持ち、Actor が offset と演出に使う。当たりの時刻には使わない(共通 §5.2)。
+# 足元の点(pivot)と印(marks)はコマごとに持ち、Actor が offset と演出に使う。当たりの時刻には使わない(共通 §5.2)。形だけの物は shape_sheet。
 # 写し元: knock-chain の ui/sprites.gd(コミット 242bcba)。
 extends RefCounted
 
+const B := preload("res://core/balance.gd")
+const Kit := preload("res://ui/kit.gd")
 const DIR := "res://assets/sprites"
 
 
@@ -41,8 +43,20 @@ static func load_sheet(thing: String) -> Dictionary:
 	return {"frames": frames, "scale": float(doc["scale"]), "pivots": pivots, "marks": marks, "size": sizes}
 
 
+## 形だけの物(建物の部品。絵は Phase 5)の「シート」。draw_frame に渡すと、色の板を向き f に合わせた幅で描く。
+static func shape_sheet(color: Color, size_px: float) -> Dictionary:
+	return {"shape": color, "px": size_px}
+
+
 ## シートの 1 コマを、足元 foot に立たせて ci に描く(Actor を作らずに大勢を描く時)。
 static func draw_frame(ci: CanvasItem, sheet: Dictionary, anim: String, f: int, foot: Vector2, tint: Color = Color.WHITE) -> void:
+	if sheet.has("shape"):
+		var px: float = sheet["px"]
+		var w := px * maxf(absf(cos(f * TAU / B.PROP_DIRS)), 0.3)  # 回ると幅が変わる板
+		var r := Rect2(foot.x - w / 2.0, foot.y - px * 0.6, w, px * 0.6)
+		ci.draw_rect(r, sheet["shape"] * tint)
+		ci.draw_rect(r, Kit.UI["line"] * tint, false, 2.0)
+		return
 	var sc := float(sheet["scale"])
 	var tex: Texture2D = sheet["frames"].get_frame_texture(anim, f)
 	var pivot: Vector2 = sheet["pivots"][anim][f]

@@ -9,4 +9,11 @@
  { "kind": "cone", "size": 0.7, "mass": 0.8, "area": 1, "sprite": "cone" },
  { "kind": "bench", "size": 1.1, "mass": 2.5, "area": 1, "sprite": "bench" },
  { "kind": "vending", "size": 1.6, "mass": 5.0, "area": 1, "sprite": "vending" }
+], "parts": [
+ { "kind": "roof_panel", "size": 1.0, "mass": 1.4, "area": 1, "color": "roof" },
+ { "kind": "wall_panel", "size": 0.9, "mass": 1.0, "area": 1, "color": "plank" },
+ { "kind": "door", "size": 0.7, "mass": 0.6, "area": 1, "color": "door" }
+], "buildings": [
+ { "kind": "shed", "size": 1.8, "area": 1, "color": "plank", "parts": [["roof_panel", 1], ["wall_panel", 3], ["door", 1]] },
+ { "kind": "house", "size": 3.2, "area": 1, "color": "panel", "parts": [["roof_panel", 3], ["wall_panel", 6], ["door", 1]] }
 ] }

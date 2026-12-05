@@ -1,7 +1,7 @@
 # GustGobble(仮称)
 
-> **開発の状況: Phase 1(遊びの芯)、名前は仮称。**
-> 最初の面 1-1 だけを遊べます。竜巻を左右に動かして小物を吸い込み、大きくなって、さっき弾かれた物を飲み込めます。制限時間・評価・建物・邪魔物・画面一式はまだありません(Phase 2 以降)。
+> **開発の状況: Phase 2(建物・吐く・邪魔物・制限時間・評価・結果の画面)、名前は仮称。**
+> 最初の面 1-1 だけを遊べます。竜巻を左右に動かして小物を吸い込み、大きくなって、さっき弾かれた物を飲み込めます。1-1 の右の端に建物と邪魔物の区画があり、時間切れで評価と結果の画面が出ます。建物・部品・邪魔物の絵はまだ図形です(Phase 5 で Blender の絵にします)。タイトル・区域選択・設定・一時停止・保存は Phase 3 です。
 
 ![Blender の台本で描いた小物 10 種を、縦軸で 45° ずつ回して 8 方向から撮ったシート。上から空き缶・ボール・ペットボトル・植木鉢・バケツ・段ボール箱・ゴミ箱・三角コーン・ベンチ・自動販売機](docs/phase1-props.png)
 
@@ -15,8 +15,22 @@
 |---|---|---|
 | 左右に動く | A / D | 左スティック・十字キー |
 | 強く吸う(押している間。吸う範囲が広がり、動きが遅くなる) | J | RT |
+| 吐く(巻き込んだ中で一番大きい物を、向いている方へ投げる。1 回ごとに 0.5 秒待つ) | K | X |
+| 結果の画面で、同じ面をもう一度 | K | X |
 
 - 飲めるのは「竜巻の大きさの半分」までの大きさの物です。大きすぎる物に当たると弾かれ、巻き込んだ重さを少し失って、何個かが周りに散らばります(拾い直せます)。
+- 1 面は 150 秒。目標の大きさに届いても、時間いっぱいまで育て続けられます。残り 10 秒で時計が赤く大きくなります。
+- 評価は終わりの大きさで決まります: 目標の 2 倍以上で S、1.4 倍以上で A、目標に届けば B、届かなければ C。
+- 吐いた物は 0.75 秒の間は吸い込みません。巻き込んだ物が無い時に吐くと空振りの音だけです。
+
+## 建物と邪魔する物
+
+| 物 | どうなるか | 倒し方 |
+|---|---|---|
+| 物置(大きさ 1.8 m)・家(3.2 m) | 竜巻の大きさが建物の 2 倍に届くと、近くにいる間 0.4 秒揺れてから部品(屋根の板・壁の板・戸)に割れる。届かないうちに当たると弾かれる | 育ってから近づく。吐いた物を当てると、大きさに関係なく割れる |
+| 放水車 | 前に水を出す。水に当たっている間、巻き込んだ重さを毎秒 2 失う(縮む) | 吐いた物を当てると止まる |
+| 防風壁 | 大きさに関係なく通れない。向こうの物も吸えない | 吐いた物を当てると壊れる |
+| 大型扇風機 | 前に風を出し、竜巻を向いている方へ押す | 止められない(向かい風の中を進む) |
 - 起動引数: `--shake=0|half|full`(画面の揺れ)・`--no-flash`(弾いた物を白く光らせない)。設定の画面は Phase 3 で作ります。
 
 ## 動かすのに要る物
@@ -33,11 +47,11 @@ Godot と Blender の場所は環境変数 `GODOT`・`BLENDER` で渡します(�
 python tools/gd.py import     # 最初に 1 回(取り込み)
 python tools/gd.py test       # テスト
 python tools/gd.py export     # build/GustGobble.exe を作る
-python tools/gd.py smoke      # 書き出した exe を窓なしで起動し、1-1 を記録のとおり自動で遊ぶ(SMOKE_OK と終了コード 0)
+python tools/gd.py smoke      # 書き出した exe を窓なしで起動し、1-1 を記録のとおり時間切れまで自動で遊び、結果の画面とやり直しまで見る(SMOKE_OK と終了コード 0)
 python tools/gd.py art        # Blender で描き出し(art_out/)、シートにまとめる(assets/sprites/)
 python tools/gd.py funnel     # 竜巻の体の形を書き出し、Pillow で塗って docs/phase0-funnel.png にする
 python tools/gd.py run res://tests/stress.gd           # 物 3000 個を bot に 120 秒動かさせ、step と snapshot の時間を出す
-python tools/gd.py run res://tools/record_replay.gd    # bot に 1-1 を遊ばせ、記録 data/replays/1-1.json を作り直す
+python tools/gd.py run res://tools/record_replay.gd    # bot に 1-1 を時間切れまで遊ばせ、記録 data/replays/1-1.json を作り直す
 python tools/gen_sfx.py       # 仮の効果音を assets/sfx/ に作り直す(何度回しても同じバイト列)
 ```
 
@@ -46,10 +60,11 @@ python tools/gen_sfx.py       # 仮の効果音を assets/sfx/ に作り直す(�
 ## 作り
 
 ```
-core/        画面に依存しないロジック。world(1 面と step)・twister(竜巻の動き)・gobble(吸う・巻き込む・弾かれる、判定はここだけ)・
-             props(物の状態と空間の格子)・stage_store(面と物の表の読み込みと検査)・replay(入力の記録)・rng・balance(数値)・strings(文言)
+core/        画面に依存しないロジック。world(1 面と step・残り時間)・twister(竜巻の動き)・gobble(吸う・巻き込む・弾かれる・建物の割れ・吐く、
+             判定はここだけ)・hazards(邪魔する物)・grade(評価)・props(物の状態と空間の格子)・stage_store(面と物の表の読み込みと検査)・
+             replay(入力の記録)・rng・balance(数値)・strings(文言)
 data/        props.json(物の種類)・stages/(面)・replays/(入力の記録)
-ui/          stage_view(面の画面)・funnel(竜巻の体)・orbit(回る物の置き方)・camera(引き)・fx(揺れと光)・sprites・kit(色)
+ui/          stage_view(面の画面)・result(結果の画面)・funnel(竜巻の体)・orbit(回る物の置き方)・camera(引き)・fx(揺れと光)・sprites・kit(色)
 audio/       効果音の再生
 art_src/     Blender の台本(物ごと)と色の表(palette.py)
 tools/       gd.py(入口)・art/(描き出しとシート)・gen_sfx.py・record_replay.gd・api_probe.gd

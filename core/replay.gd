@@ -1,5 +1,5 @@
 # 入力の記録(data/replays/<面>.json)を、step() 1 回ごとの入力の列に広げる。テスト・--smoke・tools/record_replay.gd が使う。
-# 記録の形: {"version": 1, "stage": "1-1", "seed": 1, "inputs": [[回数, "文字"], ...]}。文字は L 左・R 右・S 強く吸う。
+# 記録の形: {"version": 1, "stage": "1-1", "seed": 1, "inputs": [[回数, "文字"], ...]}。文字は L 左・R 右・S 強く吸う・K 吐く(押した瞬間)。
 # 回数は step() を呼ぶ回数(ヒットストップの間の step も 1 回に数える)。写し元: knock-chain の core/replay.gd(コミット 533c192)。
 extends RefCounted
 
@@ -7,12 +7,12 @@ const DIR := "res://data/replays"
 
 
 static func input_of(keys: String) -> Dictionary:
-	return {"move": (1 if "R" in keys else 0) - (1 if "L" in keys else 0), "suck": "S" in keys}
+	return {"move": (1 if "R" in keys else 0) - (1 if "L" in keys else 0), "suck": "S" in keys, "spit": "K" in keys}
 
 
 static func keys_of(input: Dictionary) -> String:
 	var m := int(input["move"])
-	return ("L" if m < 0 else "R" if m > 0 else "") + ("S" if input["suck"] else "")
+	return ("L" if m < 0 else "R" if m > 0 else "") + ("S" if input["suck"] else "") + ("K" if input.get("spit", false) else "")
 
 
 static func expand(segments: Array) -> Array:

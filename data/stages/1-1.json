@@ -1,4 +1,4 @@
-{ "version": 1, "id": "1-1", "width": 16000, "time_seconds": 150, "target_size": 3, "start_x": 2400,
+{ "version": 1, "id": "1-1", "width": 21600, "time_seconds": 150, "target_size": 3, "start_x": 2400,
   "props": [
     { "kind": "bucket", "x": 22 },
     { "kind": "bucket", "x": 34 },
@@ -176,6 +176,31 @@
     { "kind": "bucket", "x": 15673 },
     { "kind": "cardboard", "x": 15752 },
     { "kind": "cardboard", "x": 15811 },
-    { "kind": "cone", "x": 15870 }
+    { "kind": "cone", "x": 15870 },
+    { "kind": "can", "x": 16300 },
+    { "kind": "bottle", "x": 16420 },
+    { "kind": "ball", "x": 16560 },
+    { "kind": "flower_pot", "x": 16700 },
+    { "kind": "bucket", "x": 16850 },
+    { "kind": "cardboard", "x": 17900 },
+    { "kind": "trash_can", "x": 18050 },
+    { "kind": "bucket", "x": 18200 },
+    { "kind": "cone", "x": 18750 },
+    { "kind": "trash_can", "x": 18880 },
+    { "kind": "cardboard", "x": 19000 },
+    { "kind": "bucket", "x": 19300 },
+    { "kind": "flower_pot", "x": 19450 },
+    { "kind": "cardboard", "x": 19600 },
+    { "kind": "trash_can", "x": 19750 },
+    { "kind": "cone", "x": 20700 },
+    { "kind": "bench", "x": 20850 }
   ],
-  "buildings": [], "hazards": [] }
+  "buildings": [
+    { "kind": "shed", "x": 20300 },
+    { "kind": "house", "x": 21200 }
+  ],
+  "hazards": [
+    { "kind": "water_truck", "x": 17500, "dir": -1 },
+    { "kind": "windbreak", "x": 18600 },
+    { "kind": "fan", "x": 20050, "dir": -1 }
+  ] }

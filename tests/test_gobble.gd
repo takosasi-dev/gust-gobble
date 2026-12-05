@@ -171,6 +171,23 @@ func test_scatter_lands_capped_and_regrabbable() -> bool:
 	return true
 
 
+func test_early_bump_scatters_at_least_one() -> bool:
+	# Phase 2 の決定: 失う重さ(0.6 × 0.03 = 0.018)が一番軽い物(tiny 0.05)より小さくても、最新の 1 個は散らす
+	var w := World.new(stage([["big", 420.0]]), 1, CATALOG)
+	give(w, 0.6, 3)
+	w.twister.by_kind = {"tiny": [3, 0.15]}
+	var e := run(w, 1)
+	var sc := types(e, "scatter")
+	eq(sc.size(), 1, "序盤でも散らばる")
+	eq(sc[0]["ids"].size() if not sc.is_empty() else 0, 1, "1 個だけ")
+	eq(w.twister.recent.size(), 2, "最新の巻き込みから抜ける")
+	ok(absf(float(types(e, "bump")[0]["lost_mass"]) - 0.05) < 1e-9, "散らした物の重さを失う(拾い直しで増えない)")
+	ok(absf(w.twister.mass - 0.55) < 1e-9, "重さ 0.6 → 0.55")
+	var w0 := World.new(stage([["big", 420.0]]), 1, CATALOG)
+	eq(types(run(w0, 1), "scatter").size(), 0, "何も巻き込んでいなければ散らさない")
+	return true
+
+
 func test_inv3_mass_never_negative() -> bool:
 	var w := World.new(stage([["big", 420.0]]), 1, CATALOG)
 	for i in 400:

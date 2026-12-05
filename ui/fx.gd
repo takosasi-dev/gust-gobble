@@ -25,6 +25,10 @@ func on_event(e: Dictionary, now: int) -> void:
 		"milestone":
 			milestone = {"size": int(e["size"]), "at": now}
 			_shake(B.SHAKE_MILESTONE, now)
+		"building_break":
+			_shake(B.SHAKE_BREAK, now)
+		"spit_hit":
+			_shake(B.SHAKE_HIT, now)
 
 
 func _shake(amp: float, now: int) -> void:

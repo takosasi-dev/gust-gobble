@@ -11,6 +11,8 @@ const Fx := preload("res://ui/fx.gd")
 const Camera := preload("res://ui/camera.gd")
 const Orbit := preload("res://ui/orbit.gd")
 const Sfx := preload("res://audio/sfx.gd")
+const Result := preload("res://ui/result.gd")
+const S := preload("res://core/strings.gd")
 
 
 ## 1-1 の記録を流し、tick ごとに fn(world, ms) を呼ぶ。
@@ -132,7 +134,35 @@ func test_orbit_positions_stable_when_more_added() -> bool:
 
 
 func test_screen_scripts_load() -> bool:
-	for path: String in ["res://ui/main.gd", "res://ui/stage_view.gd"]:
+	for path: String in ["res://ui/main.gd", "res://ui/stage_view.gd", "res://ui/result.gd"]:
 		var script := load(path) as Script
 		ok(script != null and script.can_instantiate(), "%s を読める(構文エラーが無い)" % path)
+	return true
+
+
+func test_every_kind_has_a_name() -> bool:
+	var cat: Dictionary = StageStore.load_catalog()["catalog"]
+	for k: String in cat:
+		ok(S.KIND_NAMES.has(k), "%s の名前が strings.gd に無い(結果の画面)" % k)
+	return true
+
+
+func test_result_lines() -> bool:
+	var rows: Array = []
+	for i in B.RESULT_ROWS_MAX + 3:
+		rows.append(["can", i + 1, 0.1 * (i + 1)])
+	var lines := Result.lines({"rows": rows})
+	eq(lines.size(), B.RESULT_ROWS_MAX + 1, "上限の数と「ほか」の行")
+	eq(lines[0], S.RESULT_ROW_FMT % ["空き缶", 1, 0.1], "名前・数・重さ")
+	eq(lines[-1], S.RESULT_MORE_FMT % 3, "ほか 3 種")
+	eq(Result.lines({"rows": []}), [S.RESULT_NONE], "何も無い時")
+	return true
+
+
+func test_all_sounds_load() -> bool:
+	var s := Sfx.new()
+	(Engine.get_main_loop() as SceneTree).root.add_child(s)
+	for n: String in Sfx.NAMES:
+		ok(s.play(n), "%s を鳴らせる(assets/sfx に WAV がある)" % n)
+	s.free()
 	return true

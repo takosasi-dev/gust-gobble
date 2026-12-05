@@ -12,12 +12,12 @@ const METHODS := {
 	"SceneTree": ["create_timer", "quit"],
 	"OS": ["get_cmdline_user_args", "get_cmdline_args"],
 	"CanvasItem": ["draw_colored_polygon", "draw_texture_rect", "draw_rect", "draw_string", "draw_string_outline",
-		"draw_set_transform", "queue_redraw"],
+		"draw_set_transform", "queue_redraw", "draw_circle", "draw_polyline", "draw_line"],
 	"Geometry2D": ["triangulate_polygon"],
 	"Image": ["load_from_file", "get_region", "get_data"],
 	"ProjectSettings": ["globalize_path"],
 	"InputMap": ["add_action", "has_action", "action_add_event"],
-	"Input": ["is_action_pressed"],
+	"Input": ["is_action_pressed", "is_action_just_pressed"],
 	"Time": ["get_ticks_usec", "get_ticks_msec"],
 	"AudioStreamPlayer": ["play"],
 	"ResourceLoader": ["exists"],
@@ -37,10 +37,12 @@ const PROPS := {
 }
 const SIGNALS := {
 	"CanvasItem": ["draw"],
+	"SceneTree": ["process_frame"],
 }
 # 定数はここで参照する(無い名前ならこのスクリプトが読み込めず、API_OK が出ない)
 const CONSTS := [KEY_A, KEY_D, KEY_J, JOY_BUTTON_DPAD_LEFT, JOY_BUTTON_DPAD_RIGHT, JOY_AXIS_LEFT_X, JOY_AXIS_TRIGGER_RIGHT,
-	CanvasItemMaterial.BLEND_MODE_ADD, HORIZONTAL_ALIGNMENT_LEFT, HORIZONTAL_ALIGNMENT_CENTER, CONNECT_ONE_SHOT]
+	CanvasItemMaterial.BLEND_MODE_ADD, HORIZONTAL_ALIGNMENT_LEFT, HORIZONTAL_ALIGNMENT_CENTER, CONNECT_ONE_SHOT,
+	KEY_K, JOY_BUTTON_X, HORIZONTAL_ALIGNMENT_RIGHT]
 
 
 func _initialize() -> void:
