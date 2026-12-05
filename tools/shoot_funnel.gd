@@ -5,6 +5,7 @@ extends SceneTree
 
 const B := preload("res://core/balance.gd")
 const Funnel := preload("res://ui/funnel.gd")
+const Orbit := preload("res://ui/orbit.gd")
 const SIZES := [1.0, 2.0, 3.0]  # 時刻を進める行の大きさ(m)
 const STEPS := 6  # 1 行のコマ数
 const DT := 1.0 / 6.0  # コマの間(秒)
@@ -32,7 +33,8 @@ func _initialize() -> void:
 
 func _shot(row: int, size_m: float, t: float) -> Dictionary:
 	var out: Array = []
-	for op: Dictionary in Funnel.ops(size_m, t, B.DEMO_ORBIT):
+	var placed := Orbit.place(B.DEMO_ORBIT, size_m, t)
+	for op: Dictionary in Funnel.ops(size_m, t, placed["back"], placed["front"]):
 		if op.has("poly"):
 			var c: Color = op["color"]
 			out.append({"poly": Array(op["poly"]).map(func(p: Vector2) -> Array: return [p.x, p.y]), "color": [c.r, c.g, c.b, c.a]})

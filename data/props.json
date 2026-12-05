@@ -1,0 +1,12 @@
+{ "version": 1, "props": [
+ { "kind": "can", "size": 0.15, "mass": 0.06, "area": 1, "sprite": "can" },
+ { "kind": "ball", "size": 0.22, "mass": 0.08, "area": 1, "sprite": "ball" },
+ { "kind": "bottle", "size": 0.25, "mass": 0.07, "area": 1, "sprite": "bottle" },
+ { "kind": "flower_pot", "size": 0.35, "mass": 0.15, "area": 1, "sprite": "flower_pot" },
+ { "kind": "bucket", "size": 0.4, "mass": 0.2, "area": 1, "sprite": "bucket" },
+ { "kind": "cardboard", "size": 0.45, "mass": 0.25, "area": 1, "sprite": "cardboard" },
+ { "kind": "trash_can", "size": 0.6, "mass": 0.6, "area": 1, "sprite": "trash_can" },
+ { "kind": "cone", "size": 0.7, "mass": 0.8, "area": 1, "sprite": "cone" },
+ { "kind": "bench", "size": 1.1, "mass": 2.5, "area": 1, "sprite": "bench" },
+ { "kind": "vending", "size": 1.6, "mass": 5.0, "area": 1, "sprite": "vending" }
+] }

@@ -11,4 +11,26 @@ PALETTE = {
     "wind": "#C9D6E3",  # 竜巻の体
     "wind_dark": "#7F90A6",  # 竜巻の奥の帯
     "wind_light": "#F4F7FA",  # 竜巻の手前の帯
+    "white": "#F2F2EE",  # 白(缶の札・ボール・コーンの帯)
+    "metal": "#B8BEC6",  # 金属(缶・バケツの取っ手)
+    "can_red": "#C8453B",  # 缶の胴
+    "bottle_clear": "#8FD0E6",  # ペットボトルの胴
+    "bottle_cap": "#2F6FB5",  # ペットボトルのキャップ
+    "pot": "#C06A3C",  # 植木鉢
+    "soil": "#4A3426",  # 鉢の土
+    "leaf": "#4FA85A",  # 葉
+    "leaf_dark": "#2F7A44",  # 葉(濃)
+    "bucket": "#3C7FC4",  # バケツ
+    "bucket_dark": "#2A5C94",  # バケツの縁
+    "cardboard": "#C99A5E",  # 段ボール箱
+    "cardboard_dark": "#A97C44",  # 段ボールのふた
+    "tape":"#E8D9A8",  # 段ボールのテープ
+    "cone": "#F0741E",  # 三角コーン
+    "wood": "#B0773F",  # ベンチの板
+    "wood_dark": "#8A5A2E",  # ベンチの板(濃)
+    "frame": "#4A4A52",  # ベンチの脚
+    "vend": "#C0392B",  # 自販機の本体
+    "vend_dark": "#8E2A20",  # 自販機の影の面
+    "glass": "#7FB8D4",  # 自販機の窓
+    "panel": "#E8E4D8",  # 自販機の札
 }

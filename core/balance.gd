@@ -1,15 +1,61 @@
-# 調整値。数値はここだけに置く(INV-6)。§9.9 の値は Phase 1 で入れ、測って決めて §8.2 に書く。
-# Phase 0 では刻み・1 フレームの上限・smoke の長さと、竜巻の体の試し描き(D-5、R-3)の見た目の値だけを持つ。どれも根拠の無い目安。
+# 調整値。数値はここだけに置く(INV-6)。§9.9 の値は根拠の無い初期値のまま入れ、Phase 1 で測って §8.2 に書く。
+# 「仕様書に無い値」の印を付けた物は Phase 1 で足した(動きの速さ・押し戻し・散らばり方・カメラ・演出など)。
 # 写し元: knock-chain の core/balance.gd(コミット 242bcba)。
 extends RefCounted
 
 const TICK_HZ := 120
 const MAX_STEPS_PER_FRAME := 8
-const SMOKE_SECONDS := 1.0  # --smoke で画面を出してから終わるまで(仕様書 §9.10)
 
-# 画面の縮尺: 1 m = 80 px(tools/art/render.py の PX_PER_M 160 の半分。2 倍で描いて半分で出す)
+# 縮尺: 1 m = 80 px(tools/art/render.py の PX_PER_M 160 の半分。2 倍で描いて半分で出す)。core の位置も px(カメラの寄りが 1 の時の画面の px)
 const SCREEN_PX_PER_M := 80.0
+const SCREEN_W := 1280.0
+const SCREEN_H := 720.0
 const PROP_DIRS := 8  # 物を撮った向きの数
+
+# ---------- §9.9 の調整値(初期値) ----------
+const ABSORB_RATIO := 0.5  # D-1
+const SIZE_BASE := 1.0  # D-2(m)
+const SIZE_EXP := 0.4
+const BUMP_LOSS := 0.03  # D-3: 弾かれた時に失う重さの割合
+const BUMP_COOLDOWN := 30  # 同じ物で続けて弾かれない tick
+const ORBIT_MAX := 80  # D-4: ui が回して見せる数の上限。core が持つ「最新の巻き込み」もこの数まで
+const SUCK_RADIUS_MUL := 1.6  # 吸う範囲の半径 = 大きさ(m)× これ
+const SUCK_STRONG_MUL := 1.5  # 強く吸う間、範囲と吸い寄せる速さに掛ける
+const SUCK_SLOW := 0.6  # 強く吸う間、最高速に掛ける
+const PULL_SPIN := 6.0  # 吸われている物の角速度(rad / 秒)
+const PULL_RATE := 0.9  # 吸われている物の半径の縮み(大きさを 1 とした割合 / 秒)
+const CORE_RADIUS := 0.2  # 半径がこれ(大きさを 1 とした割合)未満で巻き込む
+const SPEED_BY_SIZE := 0.15  # 最高速 = SPEED_BASE × (1 + これ × (大きさ − SIZE_BASE))
+const CELL_PX := 256  # 空間の格子の帯の幅(px)
+const MILESTONES := [2, 5, 10, 20, 50, 100]  # 大きく出す区切り(m)
+
+# ---------- 仕様書に無い値(Phase 1 で足した。どれも目安) ----------
+const SPEED_BASE := 360.0  # 大きさ 1 の最高速(px / 秒)
+const ACCEL := 1800.0  # 入力の向きへの加速(px / 秒²)
+const FRICTION := 1400.0  # 入力が無い時の減速(px / 秒²)
+const TWISTER_HALF_W := 0.3  # 竜巻の縁(足元の半幅)= 大きさ(m)× これ。飲めない物との重なりを見る
+const BUMP_PUSH := 420.0  # 弾かれた時に押し戻す速さ(px / 秒)
+const HITSTOP_BUMP := 6  # 弾かれた時に core を止める tick(共通 §4)
+const PULL_RISE := 0.9  # 吸われた物が巻き込まれるまでに上がる高さ = 大きさ(m)× これ
+const SCATTER_MAX := 6  # 1 回で散らばる物の数の上限
+const SCATTER_DIST := [1.9, 2.8]  # 散らばる距離 = 大きさ(m)× この間の値(§10 の上限は下の px)
+const SCATTER_DIST_MAX_PX := 1600.0
+const SCATTER_TICKS := 60  # 散らばった物が地面に着くまで
+const SCATTER_ARC := 1.2  # 散らばる時の弧の高さ = 大きさ(m)× これ
+const SCATTER_FROM := 0.8  # 散らばる物が出る高さ = 大きさ(m)× これ
+const SCATTER_SPIN := 0.15  # 散らばって飛ぶ物の回る速さ(rad / tick。snapshot の angle)
+const STAGE_PROPS_MAX := 3000  # §10: 面の物がこれを超えたら読み込まない
+const NEAR_HALF_W_PX := 1600.0  # snapshot の props_near の既定の半幅(ui は見えている半幅を渡す)
+
+# ---------- 画面(ui) ----------
+const GROUND_SCREEN_Y := 640.0  # 地面を置く画面の高さ(FR-15: 常に下の方)
+const CAM_REF_SIZE := 1.4  # この大きさまでは寄りのまま
+const CAM_EXP := 0.8  # 寄り = (CAM_REF_SIZE / 大きさ) ^ これ。1 未満なので、竜巻は画面の上でも少しずつ大きく見える
+const CAM_ZOOM_MIN := 0.06  # 引きの上限
+const CAM_FOLLOW := 6.0  # カメラが追う速さ(1 / 秒)
+const CAM_LEAD := 0.3  # 竜巻を画面の真ん中から横の半分のこの割合より外へ出さない
+const GROUND_STRIPE_PX := 160.0  # 動きが分かるように地面に引く縞の間
+const NEAR_MARGIN_PX := 160.0  # 画面の端の外も少し描く
 
 # 竜巻の体(ui/funnel.gd)。長さは「竜巻の大きさ(m)× 1 m の px」に掛ける倍率
 const FUNNEL_HEIGHT := 2.2  # 高さ
@@ -33,13 +79,27 @@ const FUNNEL_SPIN := 5.0  # 帯の回る速さ(rad / 秒)
 const FUNNEL_DUST_R := 0.55  # 足元の土ぼこりの半径
 const FUNNEL_DUST_ALPHA := 0.45
 
-# 巻き込んだ物の回り方(Phase 0 はゴミ箱だけ)
+# 巻き込んだ物の回り方(ui/orbit.gd)
 const ORBIT_SPIN := 3.0  # 体の周りを回る速さ(rad / 秒)
 const ORBIT_R := 0.85  # 回る半径(体の半径に掛ける)
 const ORBIT_SELF_SPIN := 2.0  # 物そのものが向きを変える速さ(回る角度に掛ける)
+const ORBIT_U := [0.12, 0.92]  # 回る高さの割合の範囲
+const DEMO_ORBIT := [[0.35, 0.0, "trash_can"], [0.6, 2.1, "trash_can"], [0.85, 4.2, "trash_can"]]  # 確認画像(tools/shoot_funnel.gd)の回る物
 
-# Phase 0 の見せ方(ui/main.gd)
-const DEMO_SIZE_MIN := 1.0
-const DEMO_SIZE_MAX := 3.0
-const DEMO_SIZE_PERIOD := 8.0  # 大きさが 1 往復する秒
-const DEMO_ORBIT := [[0.35, 0.0], [0.6, 2.1], [0.85, 4.2]]  # 回るゴミ箱 [高さの割合, 角度のずれ]
+# 手応え(ui/fx.gd、共通 §4)
+const SHAKE_LEVELS := {"0": 0.0, "half": 0.5, "full": 1.0}  # 設定の画面は Phase 3。今は起動引数 --shake=0|half|full
+const SHAKE_BUMP := 7.0  # 弾かれた時の揺れ(px)
+const SHAKE_MILESTONE := 12.0  # 区切りの大きさを超えた時(大きく出すのはここ 1 か所)
+const SHAKE_MS := 220
+const FLASH_MS := 90  # 弾いた物を白く光らせる長さ
+const SIZE_BUMP_MS := 200  # 大きさの数字が跳ねる長さ(FR-6)
+const SIZE_BUMP_SCALE := 0.35
+const MILESTONE_MS := 1600  # 区切りの大きな表示
+
+# 効果音(audio/sfx.gd)
+const SFX_VOLUME_DB := -6.0
+const SFX_VOICES := 8
+const GOBBLE_PITCH := [0.15, 1.6, 7, -5]  # 物の大きさ(m)[小, 大] → 半音 [小, 大]。小さい物ほど高い
+
+# --smoke(ui/main.gd)
+const SMOKE_TIMEOUT_SECONDS := 120.0

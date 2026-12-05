@@ -1,83 +1,72 @@
-# Phase 0 の画面: 題名、Blender で 8 方向から撮ったゴミ箱を回して見せる 2 体(画面の大きさと 2 倍)、
-# 大きさが連続で変わる竜巻の体の試し描き(D-5)と、その周りを回るゴミ箱。写し元: knock-chain の ui/main.gd(コミット 242bcba)の形。
-# --smoke: 1 秒後に、ゴミ箱のコマが進んだか・竜巻の時刻が進んだかを確かめて終わる(SMOKE_OK と終了コード 0、でなければ 1)。
+# Phase 1 の入口: 入力の動作名を登録し(キーボードとゲームパッド、§9.1)、面 1-1 の画面(ui/stage_view.gd)を開く。
+# 起動引数 --shake=0|half|full・--no-flash(設定の画面は Phase 3)。写し元: knock-chain の ui/main.gd(コミット 533c192)の形。
+# --smoke: 1-1 を記録(data/replays/1-1.json)のとおり自動で遊び、期待した events が出たら SMOKE_OK と終了コード 0。
 extends Node2D
 
 const B := preload("res://core/balance.gd")
-const S := preload("res://core/strings.gd")
-const Kit := preload("res://ui/kit.gd")
-const Sprites := preload("res://ui/sprites.gd")
-const Actor := preload("res://ui/actor.gd")
-const Funnel := preload("res://ui/funnel.gd")
-const FLOOR_Y := 620.0
-const FUNNEL_X := 880.0
+const Replay := preload("res://core/replay.gd")
+const StageView := preload("res://ui/stage_view.gd")
+const FIRST_STAGE := "1-1"
 
-var actors: Array = []
-var funnel: Funnel
-var size_label: Label
-var t := 0.0
+# 初期の割り当て(§9.1)。[キー, ボタン, 軸, 軸の向き]。吐く・一時停止は Phase 2 以降
+const BINDINGS := {
+	"move_left": [KEY_A, JOY_BUTTON_DPAD_LEFT, JOY_AXIS_LEFT_X, -1.0],
+	"move_right": [KEY_D, JOY_BUTTON_DPAD_RIGHT, JOY_AXIS_LEFT_X, 1.0],
+	"suck": [KEY_J, -1, JOY_AXIS_TRIGGER_RIGHT, 1.0],
+}
+
+var stage: StageView
+var smoke := false
+
+
+static func register_inputs() -> void:
+	for action: String in BINDINGS:
+		if InputMap.has_action(action):
+			continue
+		var b: Array = BINDINGS[action]
+		InputMap.add_action(action, 0.5)
+		var key := InputEventKey.new()
+		key.physical_keycode = b[0]
+		InputMap.action_add_event(action, key)
+		if int(b[1]) >= 0:
+			var pad := InputEventJoypadButton.new()
+			pad.button_index = b[1]
+			InputMap.action_add_event(action, pad)
+		var axis := InputEventJoypadMotion.new()
+		axis.axis = b[2]
+		axis.axis_value = b[3]
+		InputMap.action_add_event(action, axis)
 
 
 func _ready() -> void:
-	_label(S.TITLE, Vector2(0, 60), 64, 640)
-	_label(S.SUBTITLE, Vector2(0, 140), 28, 640)
-	_label(S.PHASE0_NOTE, Vector2(0, 670), 18, 1280)
-	var sheet := Sprites.load_sheet("trash_can")
-	if sheet.is_empty():
-		_label(S.SHEET_MISSING, Vector2(0, 360), 28, 640)
+	register_inputs()
+	var args := Array(OS.get_cmdline_user_args()) + Array(OS.get_cmdline_args())
+	smoke = "--smoke" in args
+	stage = StageView.new()
+	for a: String in args:
+		if a.begins_with("--shake="):
+			stage.fx.shake_scale = float(B.SHAKE_LEVELS.get(a.trim_prefix("--shake="), 1.0))
+		elif a == "--no-flash":
+			stage.fx.flash_on = false
+	add_child(stage)
+	if smoke:
+		var rec := Replay.load_replay(FIRST_STAGE)
+		stage.start(FIRST_STAGE, int(rec.get("seed", 1)), Replay.expand(rec.get("inputs", [])))
+		stage.replay_done.connect(_smoke_end.bind(true), CONNECT_ONE_SHOT)
+		get_tree().create_timer(B.SMOKE_TIMEOUT_SECONDS).timeout.connect(_smoke_end.bind(false))
 	else:
-		for row: Array in [[180.0, 1.0, S.SPIN_LABEL], [420.0, 2.0, S.SPIN_LABEL_2X]]:
-			var a: AnimatedSprite2D = Actor.new()
-			a.position = Vector2(row[0], FLOOR_Y)
-			add_child(a)
-			a.setup(sheet, "spin")
-			a.scale *= float(row[1])
-			actors.append(a)
-			_label(row[2], Vector2(float(row[0]) - 150, FLOOR_Y + 8), 20, 300)
-	funnel = Funnel.new()
-	funnel.position = Vector2(FUNNEL_X, FLOOR_Y)
-	funnel.items = B.DEMO_ORBIT
-	funnel.sheet = sheet
-	add_child(funnel)
-	size_label = _label("", Vector2(FUNNEL_X - 150, FLOOR_Y + 8), 20, 300)
-	_advance(0.0)
-	if "--smoke" in OS.get_cmdline_user_args() or "--smoke" in OS.get_cmdline_args():
-		get_tree().create_timer(B.SMOKE_SECONDS).timeout.connect(_smoke_end)
+		stage.start(FIRST_STAGE)
 
 
-func _process(delta: float) -> void:
-	_advance(delta)
-
-
-## 時刻を進め、大きさを DEMO_SIZE_MIN〜MAX の間でなめらかに往復させる(段の切り替えが見えないかを見る)。
-func _advance(delta: float) -> void:
-	t += delta
-	var k := 0.5 - 0.5 * cos(TAU * t / B.DEMO_SIZE_PERIOD)
-	funnel.size_m = lerpf(B.DEMO_SIZE_MIN, B.DEMO_SIZE_MAX, k)
-	funnel.time_s = t
-	funnel.queue_redraw()
-	size_label.text = S.SIZE_FMT % funnel.size_m
-
-
-func _draw() -> void:
-	draw_rect(Rect2(0, FLOOR_Y, 1280, 720 - FLOOR_Y), Kit.color("ground"))
-
-
-func _label(text: String, pos: Vector2, size: int, width: float) -> Label:
-	var l := Label.new()
-	l.text = text
-	l.position = pos
-	l.size = Vector2(width, size * 1.5)
-	l.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
-	l.add_theme_font_size_override("font_size", size)
-	add_child(l)
-	return l
-
-
-func _smoke_end() -> void:
-	var moved := actors.filter(func(a: AnimatedSprite2D) -> bool: return a.frames_seen > 0).size()
-	var ok := not actors.is_empty() and moved == actors.size() and t > 0.0
-	print("SMOKE actors=%d moved=%d funnel_t=%.2f size=%.2f draws=%d" % [actors.size(), moved, t, funnel.size_m, funnel.draws])
+func _smoke_end(finished: bool) -> void:
+	var c: Dictionary = stage.counts
+	var w := stage.world
+	var size := w.twister.size if w != null else 0.0
+	print("SMOKE stage=%s ticks=%d pull=%d gobble=%d bump=%d scatter=%d milestone=%d late_gobble=%d size=%.2f orbit_max=%d sfx=%d draws=%d painted=%d top=%d" % [
+		FIRST_STAGE, w.tick if w != null else 0, c.get("pull", 0), c.get("gobble", 0), c.get("bump", 0), c.get("scatter", 0),
+		c.get("milestone", 0), stage.late_gobbles, size, stage.orbit_max_seen, stage.sfx.played, stage.draws, stage.painted, stage.top_draws])
+	var ok: bool = finished and w != null and int(c.get("gobble", 0)) >= 100 and int(c.get("bump", 0)) >= 1 \
+		and stage.late_gobbles >= 1 and int(c.get("milestone", 0)) >= 1 and stage.orbit_max_seen <= B.ORBIT_MAX and stage.draws > 0 and stage.painted > 0 and stage.top_draws > 0
 	if ok:
 		print("SMOKE_OK")
 	get_tree().quit(0 if ok else 1)

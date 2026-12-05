@@ -5,7 +5,7 @@ Godot の場所は環境変数 GODOT、Blender は BLENDER(無ければ PATH の
     python tools/gd.py import
     python tools/gd.py test [test_core ...]
     python tools/gd.py export          build/GustGobble.exe を作る
-    python tools/gd.py smoke           書き出した exe を --headless --smoke で起動し、終了コード 0 と SMOKE_OK を見る
+    python tools/gd.py smoke           書き出した exe を --headless --smoke で起動し(1-1 を記録のとおり自動で遊ぶ)、終了コード 0 と SMOKE_OK を見る
     python tools/gd.py art [<物> ...]  Blender で描き出し(art_out/)、シートにまとめる(assets/sprites/)
     python tools/gd.py funnel          竜巻の体の形を Godot から書き出し(build/funnel_ops.json)、Pillow で塗って docs/phase0-funnel.png にする
     python tools/gd.py run res://tools/<スクリプト>.gd [引数 ...]
@@ -75,7 +75,7 @@ def main() -> int:
         if code == 0:
             print(f"EXPORT_OK {EXE.name} {EXE.stat().st_size} バイト")
         return code
-    if cmd == "smoke":  # 窓も音も出さない(--headless)。§9.11: 1 秒後に終了コード 0
+    if cmd == "smoke":  # 窓も音も出さない(--headless)。1-1 を自動で遊び、期待した events が出たら SMOKE_OK
         if not EXE.exists():
             print("先に python tools/gd.py export")
             return 1

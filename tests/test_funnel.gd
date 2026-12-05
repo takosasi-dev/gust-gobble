@@ -4,12 +4,18 @@ extends "res://tests/suite.gd"
 
 const B := preload("res://core/balance.gd")
 const Funnel := preload("res://ui/funnel.gd")
+const Orbit := preload("res://ui/orbit.gd")
+
+
+static func with_orbit(size_m: float, t: float, items: Array) -> Array:
+	var placed := Orbit.place(items, size_m, t)
+	return Funnel.ops(size_m, t, placed["back"], placed["front"])
 
 
 func _width(size_m: float, t: float) -> float:
 	var lo := INF
 	var hi := -INF
-	for op: Dictionary in Funnel.ops(size_m, t, []):
+	for op: Dictionary in Funnel.ops(size_m, t):
 		if op.has("poly"):
 			for p: Vector2 in op["poly"]:
 				lo = minf(lo, p.x)
@@ -18,8 +24,8 @@ func _width(size_m: float, t: float) -> float:
 
 
 func test_same_input_same_shape() -> bool:
-	eq(var_to_str(Funnel.ops(2.3, 1.7, B.DEMO_ORBIT)), var_to_str(Funnel.ops(2.3, 1.7, B.DEMO_ORBIT)), "同じ大きさと時刻")
-	ok(var_to_str(Funnel.ops(2.3, 1.7, B.DEMO_ORBIT)) != var_to_str(Funnel.ops(2.3, 1.8, B.DEMO_ORBIT)), "時刻で形が変わらない")
+	eq(var_to_str(with_orbit(2.3, 1.7, B.DEMO_ORBIT)), var_to_str(with_orbit(2.3, 1.7, B.DEMO_ORBIT)), "同じ大きさと時刻")
+	ok(var_to_str(with_orbit(2.3, 1.7, B.DEMO_ORBIT)) != var_to_str(with_orbit(2.3, 1.8, B.DEMO_ORBIT)), "時刻で形が変わらない")
 	return true
 
 
@@ -29,7 +35,7 @@ func test_every_polygon_triangulates() -> bool:
 	var total := 0
 	for size_m: float in [0.3, 1.0, 2.5, 10.0, 60.0]:
 		for i in 40:
-			for op: Dictionary in Funnel.ops(size_m, i * 0.137, B.DEMO_ORBIT):
+			for op: Dictionary in with_orbit(size_m, i * 0.137, B.DEMO_ORBIT):
 				if op.has("poly"):
 					total += 1
 					if Geometry2D.triangulate_polygon(op["poly"]).size() < 3:
@@ -57,7 +63,7 @@ func test_orbit_front_back_and_direction() -> bool:
 	# 体の 1 枚目は点の数(縁の左右)で見分ける。帯は 4 点、土ぼこりは FUNNEL_SEGMENTS 点
 	for i in 60:
 		var t := i * 0.09
-		var list := Funnel.ops(2.0, t, [[0.5, 0.0]])
+		var list := with_orbit(2.0, t, [[0.5, 0.0, "trash_can"]])
 		var a := t * B.ORBIT_SPIN
 		var item_at := -1
 		var body_at := -1

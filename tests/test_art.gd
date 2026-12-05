@@ -1,10 +1,10 @@
-# 絵の通り道のテスト: ゴミ箱のシートが共通 §5.3 の形で読め、8 方向のコマ・足元の点が合う。色の表が palette.py と同じ。
+# 絵の通り道のテスト: シートが共通 §5.3 の形で読め、props.json の全種類が 8 方向で撮ってある。色の表が palette.py と同じ。
 # 写し元: knock-chain の tests/test_art.gd(コミット 242bcba)。人型の動きの代わりに 8 方向の spin を見る。
 extends "res://tests/suite.gd"
 
 const B := preload("res://core/balance.gd")
 const Sprites := preload("res://ui/sprites.gd")
-const Actor := preload("res://ui/actor.gd")
+const StageStore := preload("res://core/stage_store.gd")
 const Kit := preload("res://ui/kit.gd")
 
 
@@ -29,30 +29,25 @@ func test_sheet_counts_match_json() -> bool:
 	return true
 
 
-func test_directions_differ() -> bool:
-	# 8 方向が同じ絵だと回って見えない(前提 4)。隣り合う向きの絵が 1 つも同じでないこと
-	var img := Image.load_from_file(ProjectSettings.globalize_path("res://assets/sprites/trash_can.png"))
-	var doc: Dictionary = JSON.parse_string(FileAccess.get_file_as_string("res://assets/sprites/trash_can.json"))
-	var frames: Array = doc["animations"]["spin"]["frames"]
-	var parts: Array = frames.map(func(fr: Dictionary) -> PackedByteArray:
-		return img.get_region(Rect2i(fr["x"], fr["y"], fr["w"], fr["h"])).get_data())
-	for i in parts.size():
-		ok(parts[i] != parts[(i + 1) % parts.size()], "向き %d と %d が同じ絵" % [i, (i + 1) % parts.size()])
-	return true
-
-
-func test_actor_stands_on_pivot() -> bool:
-	var s := Sprites.load_sheet("trash_can")
-	var right: AnimatedSprite2D = Actor.new()
-	var left: AnimatedSprite2D = Actor.new()
-	right.setup(s, "spin", 1)
-	left.setup(s, "spin", -1)
-	var p: Vector2 = s["pivots"]["spin"][0]
-	var w: float = s["size"]["spin"][0].x
-	eq(right.offset, -p, "右向きの足元")
-	eq(left.offset, Vector2(-(w - p.x), -p.y), "左向きは足元の点も左右を返す")
-	right.free()
-	left.free()
+func test_every_prop_has_8_direction_sheet() -> bool:
+	# props.json の全種類にシートがあり、8 方向のコマで、隣り合う向きの絵が 1 つも同じでない(前提 4: 同じだと回って見えない)
+	var cat: Dictionary = StageStore.load_catalog()["catalog"]
+	ok(cat.size() >= 10, "小物 10 種")
+	for k: String in cat:
+		var name: String = cat[k]["sprite"]
+		var s := Sprites.load_sheet(name)
+		ok(not s.is_empty(), "%s のシートを読めない" % name)
+		if s.is_empty():
+			continue
+		eq(s["frames"].get_frame_count("spin"), B.PROP_DIRS, "%s の向きの数" % name)
+		eq(float(s["scale"]), 0.5, "%s は 2 倍で描いて半分で出す" % name)
+		var img := Image.load_from_file(ProjectSettings.globalize_path("res://assets/sprites/%s.png" % name))
+		var doc: Dictionary = JSON.parse_string(FileAccess.get_file_as_string("res://assets/sprites/%s.json" % name))
+		var frames: Array = doc["animations"]["spin"]["frames"]
+		var parts: Array = frames.map(func(fr: Dictionary) -> PackedByteArray:
+			return img.get_region(Rect2i(fr["x"], fr["y"], fr["w"], fr["h"])).get_data())
+		for i in parts.size():
+			ok(parts[i] != parts[(i + 1) % parts.size()], "%s の向き %d と %d が同じ絵" % [name, i, (i + 1) % parts.size()])
 	return true
 
 

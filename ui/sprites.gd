@@ -39,3 +39,12 @@ static func load_sheet(thing: String) -> Dictionary:
 			marks[anim].append(Array(fr["marks"]))
 			sizes[anim].append(Vector2(fr["w"], fr["h"]))
 	return {"frames": frames, "scale": float(doc["scale"]), "pivots": pivots, "marks": marks, "size": sizes}
+
+
+## シートの 1 コマを、足元 foot に立たせて ci に描く(Actor を作らずに大勢を描く時)。
+static func draw_frame(ci: CanvasItem, sheet: Dictionary, anim: String, f: int, foot: Vector2, tint: Color = Color.WHITE) -> void:
+	var sc := float(sheet["scale"])
+	var tex: Texture2D = sheet["frames"].get_frame_texture(anim, f)
+	var pivot: Vector2 = sheet["pivots"][anim][f]
+	var size: Vector2 = sheet["size"][anim][f]
+	ci.draw_texture_rect(tex, Rect2(foot - pivot * sc, size * sc), false, tint)

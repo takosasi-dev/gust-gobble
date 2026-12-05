@@ -1,0 +1,138 @@
+# 画面の部品のテスト: 揺れ 0 でカメラのずれが全フレームで (0, 0)・光を切ったら光らせない(共通 §4)・同じ音を同じフレームに重ねない、
+# カメラの引き(FR-15: 大きいほど引く・上限・地面の高さが変わらない)、回す物は ORBIT_MAX 以下(INV-5・AC-8 のうち 1-1)、
+# 画面のスクリプトが読める。fx には 1-1 の記録で出た events を、1 tick を 1 フレーム(約 8 ms)として流す。
+extends "res://tests/suite.gd"
+
+const B := preload("res://core/balance.gd")
+const World := preload("res://core/world.gd")
+const StageStore := preload("res://core/stage_store.gd")
+const Replay := preload("res://core/replay.gd")
+const Fx := preload("res://ui/fx.gd")
+const Camera := preload("res://ui/camera.gd")
+const Orbit := preload("res://ui/orbit.gd")
+const Sfx := preload("res://audio/sfx.gd")
+
+
+## 1-1 の記録を流し、tick ごとに fn(world, ms) を呼ぶ。
+static func each_tick(fn: Callable) -> void:
+	var catalog: Dictionary = StageStore.load_catalog()["catalog"]
+	var rec := Replay.load_replay("1-1")
+	var w := World.new(StageStore.load_stage("1-1", catalog)["stage"], int(rec["seed"]), catalog)
+	for input: Dictionary in Replay.expand(rec["inputs"]):
+		w.step(input)
+		fn.call(w, w.tick * 1000 / B.TICK_HZ)
+
+
+static func feed(fx: Fx) -> Dictionary:
+	var out := {"moved": 0, "lit": 0, "frames": 0, "max": 0.0}
+	each_tick(func(w: World, ms: int) -> void:
+		for e: Dictionary in w.events():
+			fx.on_event(e, ms)
+		var o := fx.offset(ms)
+		out["frames"] += 1
+		out["max"] = maxf(out["max"], o.length())
+		if o != Vector2.ZERO:
+			out["moved"] += 1
+		out["lit"] += fx.flash_ids(ms).size())
+	return out
+
+
+func test_shake_zero_never_moves_camera() -> bool:
+	var fx := Fx.new()
+	fx.shake_scale = float(B.SHAKE_LEVELS["0"])
+	var r := feed(fx)
+	ok(r["frames"] > 10000, "フレームが流れた")
+	eq(r["moved"], 0, "揺れ 0 でずれたフレームの数")
+	var full := feed(Fx.new())
+	ok(full["moved"] > 0, "普通の揺れではずれる(テストが空振りしていない)")
+	var half := Fx.new()
+	half.shake_scale = float(B.SHAKE_LEVELS["half"])
+	ok(feed(half)["max"] < full["max"], "半分の揺れは普通より小さい")
+	return true
+
+
+func test_flash_off_never_lights() -> bool:
+	var off := Fx.new()
+	off.flash_on = false
+	eq(feed(off)["lit"], 0, "光を切ったら光らせない")
+	ok(feed(Fx.new())["lit"] > 0, "光を入れていれば弾いた物が光る")
+	return true
+
+
+func test_size_number_bumps_and_milestone_once() -> bool:
+	var fx := Fx.new()
+	fx.on_event({"type": "gobble", "id": 1, "kind": "can", "mass": 0.1, "new_size": 1.1}, 100)
+	ok(fx.size_bump(110) > 1.0, "大きさが増えたら数字が跳ねる(FR-6)")
+	eq(fx.size_bump(100 + B.SIZE_BUMP_MS + 1), 1.0, "跳ねは戻る")
+	eq(fx.milestone_t(200), -1.0, "区切りを越えるまで大きく出さない")
+	fx.on_event({"type": "milestone", "size": 2}, 1000)
+	ok(fx.milestone_t(1001) >= 0.0, "区切りを越えたら出す")
+	eq(fx.milestone_t(1000 + B.MILESTONE_MS + 1), -1.0, "1 回で消える")
+	return true
+
+
+func test_sfx_same_sound_not_doubled_in_frame() -> bool:
+	var s := Sfx.new()
+	(Engine.get_main_loop() as SceneTree).root.add_child(s)
+	ok(s.play("gobble"), "鳴る")
+	ok(not s.play("gobble", 3), "同じフレームの同じ音は鳴らさない")
+	ok(s.play("bump"), "別の音は鳴る")
+	ok(not s.play("no_such_sound"), "知らない音は鳴らさず続ける")
+	eq(s.played, 2, "鳴らした数")
+	s.free()
+	return true
+
+
+func test_camera_pulls_back_with_size() -> bool:
+	eq(Camera.zoom_for(1.0), 1.0, "小さいうちは寄りのまま")
+	var prev := 2.0
+	for size: float in [1.5, 2.0, 5.0, 10.0, 40.0]:
+		var z := Camera.zoom_for(size)
+		ok(z < prev, "大きさ %.1f で引かない" % size)
+		prev = z
+	eq(Camera.zoom_for(100000.0), B.CAM_ZOOM_MIN, "引きの上限")
+	var c := Camera.new()
+	c.snap_to(5000.0, 6.0, 16000.0)
+	eq(c.origin().y, B.GROUND_SCREEN_Y, "地面の高さは変わらない")
+	c.snap_to(5000.0, 1.0, 16000.0)
+	eq(c.origin().y, B.GROUND_SCREEN_Y, "地面の高さは変わらない(寄り)")
+	eq(c.x, 5000.0, "竜巻を真ん中に")
+	c.snap_to(10.0, 1.0, 16000.0)
+	eq(c.x, c.half_w(), "面の左の端より外は見せない")
+	return true
+
+
+func test_inv5_orbit_never_over_max_on_1_1() -> bool:
+	var worst := [0, 0]
+	each_tick(func(w: World, ms: int) -> void:
+		w.events()
+		var placed := Orbit.place(Orbit.items_of(w.snapshot(0.0)["recent_gobbled"]), w.twister.size, ms / 1000.0)
+		var n: int = placed["back"].size() + placed["front"].size()
+		worst[0] = maxi(worst[0], n)
+		worst[1] = maxi(worst[1], w.twister.serial))
+	ok(worst[1] > B.ORBIT_MAX, "巻き込んだ数 %d が ORBIT_MAX を超える(試験が空振りしていない)" % worst[1])
+	eq(worst[0], B.ORBIT_MAX, "回して見せる数の最大")
+	return true
+
+
+func test_orbit_positions_stable_when_more_added() -> bool:
+	var recent: Array = []
+	for n in range(1, 11):
+		recent.append({"kind": "can", "n": n})
+	var before := Orbit.items_of(recent)
+	recent.append({"kind": "ball", "n": 11})
+	var after := Orbit.items_of(recent)
+	eq(after.slice(0, 10), before, "増えても前の物の高さと角度は変わらない")
+	var many: Array = []
+	for n in 500:
+		many.append([0.5, n * 0.1, "can"])
+	var placed := Orbit.place(many, 3.0, 1.0)
+	eq(placed["back"].size() + placed["front"].size(), B.ORBIT_MAX, "place も ORBIT_MAX で切る")
+	return true
+
+
+func test_screen_scripts_load() -> bool:
+	for path: String in ["res://ui/main.gd", "res://ui/stage_view.gd"]:
+		var script := load(path) as Script
+		ok(script != null and script.can_instantiate(), "%s を読める(構文エラーが無い)" % path)
+	return true

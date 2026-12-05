@@ -6,25 +6,41 @@ extends SceneTree
 const METHODS := {
 	"SpriteFrames": ["add_animation", "remove_animation", "has_animation", "set_animation_speed", "set_animation_loop",
 		"get_animation_loop", "add_frame", "get_frame_count", "get_frame_texture"],
-	"AnimatedSprite2D": ["play"],
-	"FileAccess": ["get_file_as_string", "open", "store_string", "close"],
+	"FileAccess": ["get_file_as_string", "file_exists", "open", "store_string", "close"],
 	"JSON": ["parse_string", "stringify"],
 	"RegEx": ["create_from_string", "search_all"],
 	"SceneTree": ["create_timer", "quit"],
 	"OS": ["get_cmdline_user_args", "get_cmdline_args"],
-	"CanvasItem": ["draw_colored_polygon", "draw_texture_rect", "draw_rect", "queue_redraw"],
+	"CanvasItem": ["draw_colored_polygon", "draw_texture_rect", "draw_rect", "draw_string", "draw_string_outline",
+		"draw_set_transform", "queue_redraw"],
 	"Geometry2D": ["triangulate_polygon"],
 	"Image": ["load_from_file", "get_region", "get_data"],
 	"ProjectSettings": ["globalize_path"],
+	"InputMap": ["add_action", "has_action", "action_add_event"],
+	"Input": ["is_action_pressed"],
+	"Time": ["get_ticks_usec", "get_ticks_msec"],
+	"AudioStreamPlayer": ["play"],
+	"ResourceLoader": ["exists"],
+	"DirAccess": ["get_files_at"],
+	"Engine": ["get_process_frames"],
+	"ThemeDB": ["get_fallback_font"],
 }
 const PROPS := {
-	"AnimatedSprite2D": ["sprite_frames", "centered", "offset", "flip_h", "frame", "animation"],
 	"AtlasTexture": ["atlas", "region"],
-	"Label": ["text", "horizontal_alignment"],
+	"InputEventKey": ["physical_keycode"],
+	"InputEventJoypadButton": ["button_index"],
+	"InputEventJoypadMotion": ["axis", "axis_value"],
+	"AudioStreamPlayer": ["stream", "pitch_scale", "volume_db"],
+	"Node2D": ["position", "scale"],
+	"CanvasItem": ["material"],
+	"CanvasItemMaterial": ["blend_mode"],
 }
 const SIGNALS := {
-	"AnimatedSprite2D": ["frame_changed"],
+	"CanvasItem": ["draw"],
 }
+# 定数はここで参照する(無い名前ならこのスクリプトが読み込めず、API_OK が出ない)
+const CONSTS := [KEY_A, KEY_D, KEY_J, JOY_BUTTON_DPAD_LEFT, JOY_BUTTON_DPAD_RIGHT, JOY_AXIS_LEFT_X, JOY_AXIS_TRIGGER_RIGHT,
+	CanvasItemMaterial.BLEND_MODE_ADD, HORIZONTAL_ALIGNMENT_LEFT, HORIZONTAL_ALIGNMENT_CENTER, CONNECT_ONE_SHOT]
 
 
 func _initialize() -> void:

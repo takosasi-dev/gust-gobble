@@ -1,17 +1,12 @@
 # 竜巻の体(D-5): Blender の連番でなく、回る帯と半透明の体を多角形で重ねて描く。大きさ(m)は連続で変えられる。
-# 形は ops() の純関数(大きさ・時刻・回る物 → 塗る順の多角形と絵の置き場)で決め、_draw はそれを塗るだけ。
-# tools/shoot_funnel.gd も同じ ops() を書き出して確認画像にする。原点は竜巻の足元、上が -y。
-extends Node2D
+# 形は ops() の純関数(大きさ・時刻・奥と手前に挟む物 → 塗る順の多角形と絵の置き場)で決め、paint() はそれを塗るだけ。
+# 回る物の置き方は ui/orbit.gd。tools/shoot_funnel.gd も同じ ops() を書き出して確認画像にする。原点は竜巻の足元、上が -y。
+extends RefCounted
 
 const B := preload("res://core/balance.gd")
 const Kit := preload("res://ui/kit.gd")
+const Sprites := preload("res://ui/sprites.gd")
 const GOLDEN := 2.39996  # 帯の出だしの角度をずらす量(黄金角、rad)
-
-var size_m := 1.0
-var time_s := 0.0
-var items: Array = []  # 回る物 [[高さの割合, 角度のずれ], ...]
-var sheet: Dictionary = {}  # 回る物の絵(ui/sprites.gd の形、動き spin)。空なら物を描かない
-var draws := 0  # _draw が呼ばれた回数(--smoke の印字用)
 
 
 ## 高さの割合 u(0 = 足元、1 = てっぺん)での体の中心(くねり込み)。
@@ -27,9 +22,9 @@ static func radius(u: float, size_m: float) -> float:
 	return k * B.SCREEN_PX_PER_M * size_m
 
 
-## 塗る順の一覧。{"poly": PackedVector2Array, "color": Color} か {"frame": 向き, "pos": 足元の点}。
-## 奥の土ぼこりと帯 → 奥の物 → 体 → 手前の物 → 手前の帯。
-static func ops(size_m: float, t: float, orbit: Array) -> Array:
+## 塗る順の一覧。{"poly": PackedVector2Array, "color": Color} か {"kind": 物, "frame": 向き, "pos": 足元の点}。
+## 奥の土ぼこりと帯 → 奥の物(back)→ 体 → 手前の物(front)→ 手前の帯。back・front は orbit.gd の place() などが作る。
+static func ops(size_m: float, t: float, back_items: Array = [], front_items: Array = []) -> Array:
 	var ppm := B.SCREEN_PX_PER_M * size_m
 	var back: Array = []
 	var front: Array = []
@@ -56,16 +51,7 @@ static func ops(size_m: float, t: float, orbit: Array) -> Array:
 	cap.a = B.FUNNEL_CAP_ALPHA
 	var top_r := radius(1.0, size_m)
 	body.append({"poly": _ellipse(center(1.0, size_m, t), top_r, top_r * B.FUNNEL_TILT), "color": cap})
-	var items_back: Array = []
-	var items_front: Array = []
-	for it: Array in orbit:
-		var u: float = it[0]
-		var a: float = t * B.ORBIT_SPIN + float(it[1])
-		var r := radius(u, size_m) * B.ORBIT_R
-		var pos := center(u, size_m, t) + Vector2(r * sin(a), r * B.FUNNEL_TILT * cos(a))
-		var dir := posmod(int(floor(a * B.ORBIT_SELF_SPIN / (TAU / B.PROP_DIRS))), B.PROP_DIRS)
-		(items_front if cos(a) > 0.0 else items_back).append({"frame": dir, "pos": pos})
-	return back + items_back + body + items_front + front
+	return back + back_items + body + front_items + front
 
 
 ## 帯 j: 体の周りを回る螺旋の弧。区切りごとの四角(凸)にして、手前(cos > 0)と奥に分ける。
@@ -100,15 +86,15 @@ static func _ellipse(c: Vector2, rx: float, ry: float) -> PackedVector2Array:
 	return pts
 
 
-func _draw() -> void:
-	draws += 1
-	for op: Dictionary in ops(size_m, time_s, items):
+## ops を ci に、竜巻の足元 origin を原点にして塗る。物の絵は sheets(種類 → ui/sprites.gd のシート)から。塗った物の絵の数を返す。
+static func paint(ci: CanvasItem, list: Array, origin: Vector2, sheets: Dictionary) -> int:
+	var items := 0
+	ci.draw_set_transform(origin)
+	for op: Dictionary in list:
 		if op.has("poly"):
-			draw_colored_polygon(op["poly"], op["color"])
-		elif not sheet.is_empty():
-			var f: int = op["frame"]
-			var sc := float(sheet["scale"])
-			var tex: Texture2D = sheet["frames"].get_frame_texture("spin", f)
-			var pivot: Vector2 = sheet["pivots"]["spin"][f]
-			var size: Vector2 = sheet["size"]["spin"][f]
-			draw_texture_rect(tex, Rect2(op["pos"] - pivot * sc, size * sc), false)
+			ci.draw_colored_polygon(op["poly"], op["color"])
+		elif sheets.has(op["kind"]):
+			Sprites.draw_frame(ci, sheets[op["kind"]], "spin", int(op["frame"]), op["pos"])
+			items += 1
+	ci.draw_set_transform(Vector2.ZERO)
+	return items
