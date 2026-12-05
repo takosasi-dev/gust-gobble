@@ -33,9 +33,9 @@ func test_ac2_bundled_data_passes() -> bool:
 	var types := {}
 	for k: String in cat["catalog"]:
 		types[cat["catalog"][k]["type"]] = int(types.get(cat["catalog"][k]["type"], 0)) + 1
-	eq(types, {"prop": 10, "part": 3, "building": 2}, "小物 10 種・建物の部品 3 種・建物 2 種(物置・家)")
+	eq(types, {"prop": 20, "part": 3, "building": 2}, "置く物 20 種(Phase 3)・建物の部品 3 種・建物 2 種(物置・家)")
 	var ids := StageStore.list_ids()
-	ok(ids.has("1-1"), "1-1 がある")
+	eq(ids, ["1-1", "1-2", "1-3"], "区域 1 の 3 面(Phase 3。区域 2〜4 は Phase 4)")
 	for id: String in ids:
 		eq(StageStore.load_stage(id, cat["catalog"])["errors"], [], "%s の検査" % id)
 	for k: String in cat["catalog"]:
@@ -121,17 +121,45 @@ func test_catalog_parts_and_buildings_checked() -> bool:
 
 
 func test_inv1_same_input_same_snapshot() -> bool:
-	var a := play("1-1", 600)
-	var b := play("1-1", 600)
-	eq(a["snapshots"].size(), b["snapshots"].size(), "snapshot の数")
-	var same := true
-	for i in a["snapshots"].size():
-		if var_to_str(a["snapshots"][i]) != var_to_str(b["snapshots"][i]):
-			errors.append("%d 番目の snapshot が違う" % i)
-			same = false
-			break
-	ok(same, "INV-1")
-	eq(var_to_str(a["events"]), var_to_str(b["events"]), "events も同じ")
+	for id: String in StageStore.list_ids():
+		var a := play(id, 600)
+		var b := play(id, 600)
+		eq(a["snapshots"].size(), b["snapshots"].size(), "%s: snapshot の数" % id)
+		var same := true
+		for i in a["snapshots"].size():
+			if var_to_str(a["snapshots"][i]) != var_to_str(b["snapshots"][i]):
+				errors.append("%s: %d 番目の snapshot が違う" % [id, i])
+				same = false
+				break
+		ok(same, "%s: INV-1" % id)
+		eq(var_to_str(a["events"]), var_to_str(b["events"]), "%s: events も同じ" % id)
+	return true
+
+
+func test_every_stage_replay_clears_and_teaches() -> bool:
+	# 区域 1 の各面: 記録(bot)を時間切れまで流すと C でない・どの面も途中で弾かれて、弾かれた物を後で巻き込む(§1)・
+	# 面ごとに新しい物を出す(1-2 は放水車・防風壁・物置、1-3 は扇風機・家と大きい物)
+	var teach := {"1-1": [], "1-2": ["water_truck", "windbreak", "shed"], "1-3": ["fan", "house", "tree", "street_lamp", "slide", "parasol"]}
+	for id: String in StageStore.list_ids():
+		var r := play(id)
+		var w: World = r["world"]
+		var ev: Array = r["events"]
+		eq(w.state(), "ended", "%s: 時間切れまで" % id)
+		eq(w.tick, Replay.expand(Replay.load_replay(id)["inputs"]).size(), "%s: 記録の全部を流した" % id)
+		ok(w.grade in ["S", "A", "B"], "%s: 目標に届く(%s、大きさ %.2f)" % [id, w.grade, w.twister.size])
+		var bumped := {}
+		var late := 0
+		for e: Dictionary in ev:
+			if e["type"] == "bump" and not e.get("building", false):
+				bumped[int(e["id"])] = true
+			elif e["type"] == "gobble" and bumped.has(int(e["id"])):
+				late += 1
+		ok(late >= 1, "%s: 弾かれた物を後で巻き込む" % id)
+		var kinds := {}
+		for p: Dictionary in w.stage["props"] + w.stage["buildings"] + w.stage["hazards"]:
+			kinds[p["kind"]] = true
+		for k: String in teach.get(id, []):
+			ok(kinds.has(k), "%s に %s がある" % [id, k])
 	return true
 
 

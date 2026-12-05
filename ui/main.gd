@@ -1,25 +1,58 @@
-# Phase 2 の入口: 入力の動作名を登録し(キーボードとゲームパッド、§9.1)、面 1-1 の画面(ui/stage_view.gd)を開く。
-# 起動引数 --shake=0|half|full・--no-flash(設定の画面は Phase 3)。写し元: knock-chain の ui/main.gd(コミット 533c192)の形。
-# --smoke: 1-1 を記録(data/replays/1-1.json)のとおり時間切れまで自動で遊び、期待した events と結果の画面が出て、やり直せたら SMOKE_OK と終了コード 0。
+# 画面の切り替え: タイトル → 区域選択 → 面 → 結果、設定・キーの割り当て・一時停止(§2・FR-14・FR-17〜FR-19)。面は ui/stage_view.gd、画面は ui/<名前>.gd。
+# 保存(save/save_store.gd)を読み、設定とキーをすぐ効かせて書く。窓のフォーカスが外れた・ゲームパッドが抜けたら一時停止(FR-17)。
+# --smoke: タイトルから設定とキーを 1 つずつ変え、区域選択 → 1-1 を記録のとおり自動で遊び(途中で一時停止)→ 結果 → 区域選択、保存を読み直して見る。
 extends Node2D
 
 const B := preload("res://core/balance.gd")
+const Kit := preload("res://ui/kit.gd")
 const Replay := preload("res://core/replay.gd")
+const StageStore := preload("res://core/stage_store.gd")
+const SaveStore := preload("res://save/save_store.gd")
 const StageView := preload("res://ui/stage_view.gd")
-const FIRST_STAGE := "1-1"
+const Title := preload("res://ui/title.gd")
+const AreaSelect := preload("res://ui/area_select.gd")
+const Result := preload("res://ui/result.gd")
+const Settings := preload("res://ui/settings.gd")
+const Keys := preload("res://ui/keys.gd")
+const Pause := preload("res://ui/pause.gd")
+const SMOKE_STAGE := "1-1"
 const SMOKE_NEED := ["gobble", "bump", "scatter", "milestone", "spit", "spit_hit", "building_warn", "building_break", "time_low", "stage_end"]
+const SMOKE_KEY := KEY_L  # --smoke が「左へ動く」に割り当てるキー
 
-# 初期の割り当て(§9.1)。[キー, ボタン, 軸, 軸の向き]。軸の無い物は -1。一時停止は Phase 3
+# 初期の割り当て(§9.1)。[キー, ボタン, 軸, 軸の向き]。ボタン・軸の無い物は -1
 const BINDINGS := {
 	"move_left": [KEY_A, JOY_BUTTON_DPAD_LEFT, JOY_AXIS_LEFT_X, -1.0],
 	"move_right": [KEY_D, JOY_BUTTON_DPAD_RIGHT, JOY_AXIS_LEFT_X, 1.0],
 	"suck": [KEY_J, -1, JOY_AXIS_TRIGGER_RIGHT, 1.0],
 	"spit": [KEY_K, JOY_BUTTON_X, -1, 0.0],
+	"pause": [KEY_ESCAPE, JOY_BUTTON_START, -1, 0.0],
+}
+# 画面の操作に足す物(Godot の既定は矢印・Enter・Space・Esc・十字キー・左スティック。A と B ボタンが無い)
+const UI_EXTRA := {
+	"ui_accept": [KEY_J, JOY_BUTTON_A],
+	"ui_cancel": [KEY_K, JOY_BUTTON_B],
+	"ui_up": [KEY_W, -1],
+	"ui_down": [KEY_S, -1],
+	"ui_left": [KEY_A, -1],
+	"ui_right": [KEY_D, -1],
 }
 
+var save_path := "user://save.json"  # --smoke は別の場所にする(本物の保存を触らない)
+var store: SaveStore
 var stage: StageView
+var menus := CanvasLayer.new()
+var screen := ""  # "title" | "areas" | "stage" | "result" | "settings" | "keys" | "pause"
+var current: Control  # 今の画面(面を遊んでいる間は null)
+var stage_ids: Array = []
+var info := {}  # 面の id → {target, time}(区域選択に出す)
+var _settings_from := ""  # 設定をどこから開いたか(戻る先)
+var _pause_why := ""
+# --smoke
 var smoke := false
-var _ending := false
+var _smoke_plan: Array = []  # [画面, 送る動作] の列。その画面が出て数フレーム後に動作を送る
+var _smoke_wait := 0
+var _smoke_screens := {}
+var _smoke_grades: Array = []
 
 
 static func register_inputs() -> void:
@@ -40,57 +73,353 @@ static func register_inputs() -> void:
 			axis.axis = b[2]
 			axis.axis_value = b[3]
 			InputMap.action_add_event(action, axis)
+	for action: String in UI_EXTRA:
+		var e: Array = UI_EXTRA[action]
+		var key := InputEventKey.new()
+		key.physical_keycode = e[0]
+		if not InputMap.action_has_event(action, key):
+			InputMap.action_add_event(action, key)
+		if int(e[1]) >= 0:
+			var pad := InputEventJoypadButton.new()
+			pad.button_index = e[1]
+			if not InputMap.action_has_event(action, pad):
+				InputMap.action_add_event(action, pad)
+
+
+## 設定から演出の値へ(揺れ 0・半分・普通 → 0・0.5・1、白い光)。
+static func effects_of(settings: Dictionary) -> Dictionary:
+	return {"shake": float(B.SHAKE_LEVELS.get(str(settings["shake"]), 1.0)), "flash": bool(settings["flash"])}
 
 
 func _ready() -> void:
 	register_inputs()
 	var args := Array(OS.get_cmdline_user_args()) + Array(OS.get_cmdline_args())
 	smoke = "--smoke" in args
+	if smoke:  # 本物の保存を触らない。前の回の残りで通らないよう、毎回消してから始める
+		save_path = "user://smoke/save.json"
+		for f: String in ["save.json", "save.broken.json"]:
+			DirAccess.remove_absolute("user://smoke".path_join(f))
+	store = SaveStore.new(save_path)
+	store.load_or_new()
 	stage = StageView.new()
-	for a: String in args:
-		if a.begins_with("--shake="):
-			stage.fx.shake_scale = float(B.SHAKE_LEVELS.get(a.trim_prefix("--shake="), 1.0))
-		elif a == "--no-flash":
-			stage.fx.flash_on = false
+	stage.visible = false
+	stage.ended.connect(_on_ended)
+	stage.load_failed.connect(_on_load_failed)
 	add_child(stage)
+	add_child(menus)
+	_apply_settings()
+	apply_keys()
+	stage_ids = StageStore.list_ids()
+	var cat: Dictionary = StageStore.load_catalog()["catalog"]
+	for id: String in stage_ids:
+		var loaded := StageStore.load_stage(id, cat)
+		if loaded["errors"].is_empty():
+			info[id] = {"target": float(loaded["stage"]["target_size"]), "time": int(loaded["stage"]["time_seconds"])}
+	Input.joy_connection_changed.connect(_on_joy_connection)
 	if smoke:
-		var rec := Replay.load_replay(FIRST_STAGE)
-		stage.start(FIRST_STAGE, int(rec.get("seed", 1)), Replay.expand(rec.get("inputs", [])))
-		stage.replay_done.connect(_smoke_end.bind(true), CONNECT_ONE_SHOT)
-		get_tree().create_timer(B.SMOKE_TIMEOUT_SECONDS).timeout.connect(_smoke_end.bind(false))
+		_smoke_setup()
+	show_title()
+
+
+func _apply_settings() -> void:
+	var fx := effects_of(store.data["settings"])
+	stage.set_effects(fx["shake"], fx["flash"])
+	stage.sfx.set_volume(float(store.setting("sfx")))
+
+
+func _set_screen(screen_name: String, node: Control) -> void:
+	if current != null:  # すぐ木から外す(同じフレームの入力を古い画面が受けないように)
+		menus.remove_child(current)
+		current.queue_free()
+	current = node
+	screen = screen_name
+	if node != null:
+		menus.add_child(node)
+		node.focus_first()
+	_smoke_wait = 0
+
+
+func _leave_stage() -> void:
+	stage.visible = false
+	stage.world = null
+	stage.snap = {}
+
+
+func show_title() -> void:
+	_leave_stage()
+	var t := Title.new()
+	t.setup(store.broken)
+	t.chosen.connect(_on_title)
+	_set_screen("title", t)
+
+
+func _on_title(what: String) -> void:
+	match what:
+		"start":
+			show_areas("")
+		"settings":
+			show_settings("title")
+		"quit":
+			get_tree().quit(0)
+
+
+func show_areas(focus_id: String, error: String = "") -> void:
+	_leave_stage()
+	var a := AreaSelect.new()
+	a.setup(stage_ids, info, store, focus_id, error)
+	a.chosen.connect(_on_areas)
+	_set_screen("areas", a)
+
+
+func _on_areas(what: String) -> void:
+	if what.begins_with("stage:"):
+		play(what.trim_prefix("stage:"))
+	elif what == "back":
+		show_title()
+
+
+func play(id: String) -> void:
+	_set_screen("stage", null)
+	stage.visible = true
+	if smoke:
+		var rec := Replay.load_replay(id)
+		stage.start(id, int(rec.get("seed", 1)), Replay.expand(rec.get("inputs", [])))
 	else:
-		stage.start(FIRST_STAGE)
+		stage.start(id)
 
 
-## 記録を流し終えたら、結果の画面を数フレーム描かせてから数を出し、やり直して新しい面が始まるかを見る。
-func _smoke_end(finished: bool) -> void:
-	if _ending:
+## 面を読めない(§10): 理由を出して区域選択へ。
+func _on_load_failed(message: String) -> void:
+	show_areas(stage.stage_id, message)
+
+
+func show_settings(from: String) -> void:
+	_settings_from = from
+	var s := Settings.new()
+	s.setup(store.data["settings"], from == "pause")
+	s.setting_changed.connect(_on_setting_changed)
+	s.chosen.connect(_on_settings)
+	_set_screen("settings", s)
+
+
+## 設定はすぐ効いて保存される(FR-18)。
+func _on_setting_changed(key: String, value: Variant) -> void:
+	store.set_setting(key, value)
+	_apply_settings()
+
+
+func _on_settings(what: String) -> void:
+	if what == "keys":
+		show_keys("")
+	elif _settings_from == "pause":
+		pause(_pause_why)
+	else:
+		show_title()
+
+
+# --- キーの割り当て(FR-19) ---------------------------------------------------
+
+func key_of(action: String) -> int:
+	return store.key_of(action, BINDINGS[action][0])
+
+
+## 保存の割り当てを InputMap に入れる(キーボードのキーだけ差し替える。ゲームパッドはそのまま)。
+func apply_keys() -> void:
+	for action: String in Keys.ACTIONS:
+		for e: InputEvent in InputMap.action_get_events(action):
+			if e is InputEventKey:
+				InputMap.action_erase_event(action, e)
+		var k := InputEventKey.new()
+		k.physical_keycode = key_of(action) as Key
+		InputMap.action_add_event(action, k)
+
+
+## action に code を割り当てる。他の動作が同じキーなら、その動作に action の前のキーを渡す(入れ替え)。
+func set_key(action: String, code: int) -> void:
+	var keys := {}
+	for a: String in Keys.ACTIONS:
+		keys[a] = key_of(a)
+	var old: int = keys[action]
+	for a: String in Keys.ACTIONS:
+		if a != action and keys[a] == code:
+			keys[a] = old
+	keys[action] = code
+	store.set_keys(keys)
+	apply_keys()
+
+
+func show_keys(focus_action: String) -> void:
+	var names := {}
+	for a: String in Keys.ACTIONS:
+		names[a] = OS.get_keycode_string(key_of(a) as Key)
+	var k := Keys.new()
+	k.setup(names, _settings_from == "pause", focus_action)
+	k.chosen.connect(_on_keys)
+	k.key_chosen.connect(func(action: String, code: int) -> void:
+		set_key(action, code)
+		show_keys.call_deferred(action))
+	_set_screen("keys", k)
+
+
+func _on_keys(what: String) -> void:
+	match what:
+		"reset":
+			store.set_keys({})
+			apply_keys()
+			show_keys("")
+		"cancel":
+			show_keys.call_deferred("")
+		_:
+			show_settings(_settings_from)
+
+
+# --- 一時停止(FR-17) ---------------------------------------------------------
+
+## 面を遊んでいる時だけ効く。why: "key"(自分で)・"focus"(窓)・"pad"(ゲームパッドが抜けた)。
+func pause(why: String) -> void:
+	if not screen in ["stage", "settings", "keys"] or stage.world == null or stage.world.state() != "playing":
 		return
-	_ending = true
-	for i in 3:
-		await get_tree().process_frame
+	_pause_why = why
+	stage.paused = true
+	var p := Pause.new()
+	p.setup(why)
+	p.chosen.connect(_on_pause)
+	_set_screen("pause", p)
+
+
+func _on_pause(what: String) -> void:
+	match what:
+		"resume":
+			_set_screen("stage", null)
+			stage.resume()
+		"restart":
+			play(stage.stage_id)
+		"settings":
+			show_settings("pause")
+		"areas":
+			show_areas(stage.stage_id)
+
+
+func _unhandled_input(event: InputEvent) -> void:
+	if screen == "stage" and event.is_action_pressed("pause", false):
+		get_viewport().set_input_as_handled()
+		pause("key")
+
+
+func _notification(what: int) -> void:
+	if what == NOTIFICATION_APPLICATION_FOCUS_OUT and screen == "stage" and not smoke:
+		pause("focus")
+
+
+func _on_joy_connection(_device: int, connected: bool) -> void:
+	if not connected and screen == "stage":
+		pause("pad")
+
+
+# --- 結果 ---------------------------------------------------------------------
+
+## 時間切れ: 記録して結果の画面を面の上に出す(FR-13・FR-14)。
+func _on_ended(r: Dictionary) -> void:
+	var id: String = stage.stage_id
+	var nxt := _next_in_area(id)
+	var saved := store.record_result(id, r["grade"], float(r["size"]), nxt == "")
+	_smoke_grades.append(r["grade"])
+	var res := Result.new()
+	res.setup(id, r, saved, nxt, nxt != "" and store.stage_open(nxt, stage_ids))
+	res.chosen.connect(_on_result.bind(id))
+	_set_screen("result", res)
+
+
+func _on_result(what: String, id: String) -> void:
+	match what:
+		"next":
+			play(_next_in_area(id))
+		"retry":
+			play(id)
+		"areas", "back":
+			show_areas(id)
+
+
+## 同じ区域の次の面の id(区域の最後なら "")。
+func _next_in_area(id: String) -> String:
+	var i := stage_ids.find(id)
+	if i < 0 or i + 1 >= stage_ids.size() or stage_ids[i + 1].split("-")[0] != id.split("-")[0]:
+		return ""
+	return stage_ids[i + 1]
+
+
+# --- --smoke -------------------------------------------------------------------
+
+func _smoke_setup() -> void:
+	get_tree().create_timer(B.SMOKE_TIMEOUT_SECONDS).timeout.connect(_smoke_end.bind(false))
+	# タイトル → 設定: 揺れを 1 つ変える → キーの割り当て: 左へ動くを L に → 戻る 2 回 → はじめる → 区域選択の 1-1
+	_smoke_plan = [["title", "ui_down"], ["title", "ui_accept"], ["settings", "ui_down"], ["settings", "ui_accept"],
+		["settings", "ui_down"], ["settings", "ui_down"], ["settings", "ui_accept"], ["keys", "ui_accept"], ["keys", "key"],
+		["keys", "ui_cancel"], ["settings", "ui_cancel"], ["title", "ui_accept"], ["areas", "ui_accept"],
+		["stage", "pause"], ["pause", "ui_accept"],  # 1-1 の途中で止めて、つづける
+		["result", "ui_down"], ["result", "ui_down"], ["result", "ui_accept"],  # 次の面へ・もう一度・区域選択へ の 3 つ目
+		["areas", "end"]]
+
+
+func _process(_delta: float) -> void:
+	if not smoke or _smoke_plan.is_empty():
+		return
+	_smoke_screens[screen] = true
+	var step: Array = _smoke_plan[0]
+	if screen != step[0]:
+		return
+	if current != null and current.has_method("accepting") and not current.accepting():
+		return
+	_smoke_wait += 1
+	if _smoke_wait < B.SMOKE_MENU_FRAMES:
+		return
+	_smoke_plan.pop_front()
+	_smoke_wait = 0
+	if step[1] == "end":
+		_smoke_end(true)
+		return
+	if step[1] == "key":
+		for pressed: bool in [true, false]:
+			var k := InputEventKey.new()
+			k.physical_keycode = SMOKE_KEY
+			k.pressed = pressed
+			Input.parse_input_event(k)
+		return
+	for pressed: bool in [true, false]:
+		var ev := InputEventAction.new()
+		ev.action = step[1]
+		ev.pressed = pressed
+		Input.parse_input_event(ev)
+
+
+func _smoke_end(finished: bool) -> void:
+	if not smoke:
+		return
+	smoke = false
 	var c: Dictionary = stage.counts
-	var w := stage.world
-	var size := w.twister.size if w != null else 0.0
-	var grade := w.grade if w != null else ""
-	print("SMOKE stage=%s ticks=%d pull=%d gobble=%d bump=%d scatter=%d milestone=%d late_gobble=%d spit=%d spit_hit=%d warn=%d break=%d time_low=%d end=%d" % [
-		FIRST_STAGE, w.tick if w != null else 0, c.get("pull", 0), c.get("gobble", 0), c.get("bump", 0), c.get("scatter", 0),
-		c.get("milestone", 0), stage.late_gobbles, c.get("spit", 0), c.get("spit_hit", 0), c.get("building_warn", 0),
-		c.get("building_break", 0), c.get("time_low", 0), c.get("stage_end", 0)])
-	print("SMOKE size=%.2f grade=%s state=%s orbit_max=%d sfx=%d draws=%d painted=%d top=%d hazards_drawn=%d water_frames=%d wind_frames=%d result_draws=%d" % [
-		size, grade, w.state() if w != null else "", stage.orbit_max_seen, stage.sfx.played, stage.draws, stage.painted, stage.top_draws,
-		stage.hazard_draws, stage.water_frames, stage.wind_frames, stage.result_draws])
-	var ok: bool = finished and w != null and w.state() == "ended" and int(c.get("gobble", 0)) >= 100 and stage.late_gobbles >= 1 \
-		and SMOKE_NEED.all(func(k: String) -> bool: return int(c.get(k, 0)) >= 1) and grade != "C" \
-		and stage.orbit_max_seen <= B.ORBIT_MAX and stage.draws > 0 and stage.painted > 0 and stage.top_draws > 0 \
-		and stage.hazard_draws > 0 and stage.water_frames > 0 and stage.wind_frames > 0 and stage.result_draws > 0
-	# やり直し: 結果の画面から同じ面を最初から
-	stage.retry()
-	for i in 3:
-		await get_tree().process_frame
-	var again := stage.world
-	var retried := again != null and again != w and again.state() == "playing" and again.tick < B.TICK_HZ and again.twister.mass == 0.0
-	print("SMOKE retry=%s tick=%d" % [retried, again.tick if again != null else -1])
-	if ok and retried:
+	var saved := SaveStore.new(save_path)  # 書いた保存を読み直して見る
+	saved.load_or_new()
+	var best := saved.stage_best(SMOKE_STAGE)
+	var nxt := _next_in_area(SMOKE_STAGE)
+	var font := load(Kit.FONT_PATH) as FontFile
+	var font_ok: bool = font != null and font.has_char("竜".unicode_at(0)) \
+		and ProjectSettings.get_setting("gui/theme/custom_font") == Kit.FONT_PATH
+	print("SMOKE stage=%s pull=%d gobble=%d bump=%d scatter=%d milestone=%d late_gobble=%d spit=%d spit_hit=%d warn=%d break=%d time_low=%d end=%d" % [
+		SMOKE_STAGE, c.get("pull", 0), c.get("gobble", 0), c.get("bump", 0), c.get("scatter", 0), c.get("milestone", 0), stage.late_gobbles,
+		c.get("spit", 0), c.get("spit_hit", 0), c.get("building_warn", 0), c.get("building_break", 0), c.get("time_low", 0), c.get("stage_end", 0)])
+	print("SMOKE grades=%s orbit_max=%d sfx=%d draws=%d painted=%d top=%d hazards_drawn=%d water_frames=%d wind_frames=%d font=%s" % [
+		"".join(_smoke_grades), stage.orbit_max_seen, stage.sfx.played, stage.draws, stage.painted, stage.top_draws, stage.hazard_draws,
+		stage.water_frames, stage.wind_frames, font_ok])
+	print("SMOKE screens=%s saved=%s next=%s next_open=%s shake=%s key_left=%s stages=%d" % [",".join(_smoke_screens.keys()), best, nxt,
+		saved.stage_open(nxt, stage_ids), saved.setting("shake"), OS.get_keycode_string(saved.key_of("move_left", KEY_A) as Key), stage_ids.size()])
+	var ok: bool = finished and not saved.broken and _smoke_grades.size() == 1 and _smoke_grades[0] != "C"
+	ok = ok and int(c.get("gobble", 0)) >= 100 and stage.late_gobbles >= 1 and SMOKE_NEED.all(func(k: String) -> bool: return int(c.get(k, 0)) >= 1)
+	ok = ok and stage.orbit_max_seen <= B.ORBIT_MAX and stage.draws > 0 and stage.painted > 0 and stage.top_draws > 0 \
+		and stage.hazard_draws > 0 and stage.water_frames > 0 and stage.wind_frames > 0 and font_ok
+	ok = ok and best.get("grade", "") == _smoke_grades[0] and (nxt == "" or saved.stage_open(nxt, stage_ids))
+	ok = ok and saved.setting("shake") == "0" and saved.key_of("move_left", KEY_A) == SMOKE_KEY
+	for s: String in ["title", "settings", "keys", "areas", "stage", "pause", "result"]:
+		ok = ok and _smoke_screens.has(s)
+	if ok:
 		print("SMOKE_OK")
-	get_tree().quit(0 if ok and retried else 1)
+	get_tree().quit(0 if ok else 1)

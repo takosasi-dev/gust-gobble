@@ -8,7 +8,17 @@
  { "kind": "trash_can", "size": 0.6, "mass": 0.6, "area": 1, "sprite": "trash_can" },
  { "kind": "cone", "size": 0.7, "mass": 0.8, "area": 1, "sprite": "cone" },
  { "kind": "bench", "size": 1.1, "mass": 2.5, "area": 1, "sprite": "bench" },
- { "kind": "vending", "size": 1.6, "mass": 5.0, "area": 1, "sprite": "vending" }
+ { "kind": "vending", "size": 1.6, "mass": 5.0, "area": 1, "sprite": "vending" },
+ { "kind": "watering_can", "size": 0.3, "mass": 0.12, "area": 1, "sprite": "watering_can" },
+ { "kind": "tire", "size": 0.55, "mass": 0.5, "area": 1, "sprite": "tire" },
+ { "kind": "planter", "size": 0.8, "mass": 1.2, "area": 1, "sprite": "planter" },
+ { "kind": "drum", "size": 0.9, "mass": 1.6, "area": 1, "sprite": "drum" },
+ { "kind": "sign_board", "size": 1.2, "mass": 2.8, "area": 1, "sprite": "sign_board" },
+ { "kind": "picnic_table", "size": 1.4, "mass": 3.8, "area": 1, "sprite": "picnic_table" },
+ { "kind": "parasol", "size": 1.9, "mass": 6.5, "area": 1, "sprite": "parasol" },
+ { "kind": "slide", "size": 2.3, "mass": 10.0, "area": 1, "sprite": "slide" },
+ { "kind": "street_lamp", "size": 2.7, "mass": 13.0, "area": 1, "sprite": "street_lamp" },
+ { "kind": "tree", "size": 3.2, "mass": 20.0, "area": 1, "sprite": "tree" }
 ], "parts": [
  { "kind": "roof_panel", "size": 1.0, "mass": 1.4, "area": 1, "color": "roof" },
  { "kind": "wall_panel", "size": 0.9, "mass": 1.0, "area": 1, "color": "plank" },

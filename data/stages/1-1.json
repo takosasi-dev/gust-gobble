@@ -1,4 +1,4 @@
-{ "version": 1, "id": "1-1", "width": 21600, "time_seconds": 150, "target_size": 3, "start_x": 2400,
+{ "version": 1, "id": "1-1", "width": 21600, "time_seconds": 180, "target_size": 3, "start_x": 2400,
   "props": [
     { "kind": "bucket", "x": 22 },
     { "kind": "bucket", "x": 34 },

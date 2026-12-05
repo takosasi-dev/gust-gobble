@@ -1,5 +1,5 @@
 # 画面の部品のテスト: 揺れ 0 でカメラのずれが全フレームで (0, 0)・光を切ったら光らせない(共通 §4)・同じ音を同じフレームに重ねない、
-# カメラの引き(FR-15: 大きいほど引く・上限・地面の高さが変わらない)、回す物は ORBIT_MAX 以下(INV-5・AC-8 のうち 1-1)、
+# カメラの引き(FR-15: 大きいほど引く・上限・地面の高さが変わらない)、回す物は全部の面の記録で ORBIT_MAX 以下(INV-5・AC-8)、
 # 画面のスクリプトが読める。fx には 1-1 の記録で出た events を、1 tick を 1 フレーム(約 8 ms)として流す。
 extends "res://tests/suite.gd"
 
@@ -15,11 +15,11 @@ const Result := preload("res://ui/result.gd")
 const S := preload("res://core/strings.gd")
 
 
-## 1-1 の記録を流し、tick ごとに fn(world, ms) を呼ぶ。
-static func each_tick(fn: Callable) -> void:
+## 面の記録(既定は 1-1)を流し、tick ごとに fn(world, ms) を呼ぶ。
+static func each_tick(fn: Callable, stage_id: String = "1-1") -> void:
 	var catalog: Dictionary = StageStore.load_catalog()["catalog"]
-	var rec := Replay.load_replay("1-1")
-	var w := World.new(StageStore.load_stage("1-1", catalog)["stage"], int(rec["seed"]), catalog)
+	var rec := Replay.load_replay(stage_id)
+	var w := World.new(StageStore.load_stage(stage_id, catalog)["stage"], int(rec["seed"]), catalog)
 	for input: Dictionary in Replay.expand(rec["inputs"]):
 		w.step(input)
 		fn.call(w, w.tick * 1000 / B.TICK_HZ)
@@ -104,16 +104,17 @@ func test_camera_pulls_back_with_size() -> bool:
 	return true
 
 
-func test_inv5_orbit_never_over_max_on_1_1() -> bool:
-	var worst := [0, 0]
-	each_tick(func(w: World, ms: int) -> void:
-		w.events()
-		var placed := Orbit.place(Orbit.items_of(w.snapshot(0.0)["recent_gobbled"]), w.twister.size, ms / 1000.0)
-		var n: int = placed["back"].size() + placed["front"].size()
-		worst[0] = maxi(worst[0], n)
-		worst[1] = maxi(worst[1], w.twister.serial))
-	ok(worst[1] > B.ORBIT_MAX, "巻き込んだ数 %d が ORBIT_MAX を超える(試験が空振りしていない)" % worst[1])
-	eq(worst[0], B.ORBIT_MAX, "回して見せる数の最大")
+func test_ac8_orbit_never_over_max_on_every_stage() -> bool:
+	for id: String in StageStore.list_ids():
+		var worst := [0, 0]
+		each_tick(func(w: World, ms: int) -> void:
+			w.events()
+			var placed := Orbit.place(Orbit.items_of(w.snapshot(0.0)["recent_gobbled"]), w.twister.size, ms / 1000.0)
+			var n: int = placed["back"].size() + placed["front"].size()
+			worst[0] = maxi(worst[0], n)
+			worst[1] = maxi(worst[1], w.twister.serial), id)
+		ok(worst[1] > B.ORBIT_MAX, "%s: 巻き込んだ数 %d が ORBIT_MAX を超える(試験が空振りしていない)" % [id, worst[1]])
+		eq(worst[0], B.ORBIT_MAX, "%s: 回して見せる数の最大" % id)
 	return true
 
 
@@ -134,7 +135,8 @@ func test_orbit_positions_stable_when_more_added() -> bool:
 
 
 func test_screen_scripts_load() -> bool:
-	for path: String in ["res://ui/main.gd", "res://ui/stage_view.gd", "res://ui/result.gd"]:
+	for path: String in ["res://ui/main.gd", "res://ui/stage_view.gd", "res://ui/result.gd", "res://ui/title.gd", "res://ui/area_select.gd",
+			"res://ui/settings.gd", "res://ui/keys.gd", "res://ui/pause.gd"]:
 		var script := load(path) as Script
 		ok(script != null and script.can_instantiate(), "%s を読める(構文エラーが無い)" % path)
 	return true

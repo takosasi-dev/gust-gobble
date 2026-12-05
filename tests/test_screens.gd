@@ -1,0 +1,212 @@
+# 画面のテスト(窓なし): ゲームパッドの A でフォーカス中のボタンが押される・B で戻る・窓のフォーカスが外れた/パッドが抜けたら一時停止(FR-17)・
+# 止めている間は面が進まず、つづけた直後に止める前の「吐く」を出さない・結果の画面は開いてすぐの入力を捨てる・読めない面は区域選択へ(§10)・
+# 設定とキーはすぐ効いて保存される(FR-18・FR-19)・時間切れで記録して次の面が開く(FR-14)。保存は user://test_main/(本物を触らない)。
+extends "res://tests/suite.gd"
+
+const B := preload("res://core/balance.gd")
+const Main := preload("res://ui/main.gd")
+const SaveStore := preload("res://save/save_store.gd")
+const DIR := "user://test_main"
+
+
+static func make_main() -> Main:
+	DirAccess.make_dir_recursive_absolute(DIR)
+	for f: String in DirAccess.get_files_at(DIR):
+		DirAccess.remove_absolute(DIR.path_join(f))
+	var m := Main.new()
+	m.save_path = DIR.path_join("save.json")
+	(Engine.get_main_loop() as SceneTree).root.add_child(m)
+	return m
+
+
+static func press(m: Main, ev: InputEvent) -> void:
+	for pressed: bool in [true, false]:
+		var e: InputEvent = ev.duplicate()
+		e.set("pressed", pressed)
+		m.get_viewport().push_input(e)
+
+
+static func pad(button: JoyButton) -> InputEventJoypadButton:
+	var e := InputEventJoypadButton.new()
+	e.button_index = button
+	return e
+
+
+static func key(code: Key) -> InputEventKey:
+	var e := InputEventKey.new()
+	e.physical_keycode = code
+	return e
+
+
+func test_pad_a_presses_focused_button_and_b_goes_back() -> bool:
+	var m := make_main()
+	eq(m.screen, "title", "タイトルから始まる")
+	press(m, pad(JOY_BUTTON_A))
+	eq(m.screen, "areas", "A ボタンで「はじめる」が押される")
+	press(m, pad(JOY_BUTTON_A))
+	eq(m.screen, "stage", "区域選択で A")
+	eq(m.stage.stage_id, "1-1", "最初に選んでいる面")
+	ok(m.stage.world != null and m.stage.visible, "面が始まる")
+	m.free()
+	m = make_main()
+	press(m, pad(JOY_BUTTON_A))
+	press(m, pad(JOY_BUTTON_B))
+	eq(m.screen, "title", "B ボタンで戻る")
+	press(m, key(KEY_J))
+	eq(m.screen, "areas", "キーボードの J でも決定")
+	press(m, key(KEY_K))
+	eq(m.screen, "title", "キーボードの K でも戻る")
+	m.free()
+	return true
+
+
+func test_locked_stage_cannot_be_chosen() -> bool:
+	var m := make_main()
+	m.show_areas("")
+	var b: Button = m.current.find_child("stage_1-2", true, false)
+	ok(b != null and b.disabled, "1-1 で目標に届くまで 1-2 は選べない")
+	ok(not (m.current.find_child("stage_1-1", true, false) as Button).disabled, "1-1 は選べる")
+	m.free()
+	return true
+
+
+func test_auto_pause_on_focus_out_and_pad_unplug() -> bool:
+	var m := make_main()
+	m.play("1-1")
+	m.stage._process(0.1)
+	var t0: int = m.stage.world.tick
+	ok(t0 > 0, "面が進む")
+	m.notification(Node.NOTIFICATION_APPLICATION_FOCUS_OUT)
+	eq(m.screen, "pause", "窓のフォーカスが外れたら止まる")
+	ok(m.stage.paused, "面が止まる")
+	m.stage._process(0.5)
+	eq(m.stage.world.tick, t0, "止めている間は進まない")
+	m.stage._spit_latch = true  # 止める前に押した「吐く」(K で一時停止を抜けると、その K が残りうる)
+	m._on_pause("resume")
+	eq(m.screen, "stage", "つづける")
+	ok(not m.stage._spit_latch, "つづけた直後に吐かない")
+	m.stage._process(0.05)
+	ok(m.stage.world.tick > t0 and m.stage.world.tick <= t0 + 7, "また進む(止めていた間の時間は貯めない): %d" % (m.stage.world.tick - t0))
+	m._on_joy_connection(0, false)
+	eq(m.screen, "pause", "ゲームパッドが抜けたら止まる")
+	m._on_pause("resume")
+	m._on_joy_connection(0, true)
+	eq(m.screen, "stage", "つながった時は止めない")
+	var esc := InputEventAction.new()
+	esc.action = "pause"
+	esc.pressed = true
+	m.get_viewport().push_input(esc)
+	eq(m.screen, "pause", "Esc で止まる")
+	m.get_viewport().push_input(esc)
+	eq(m.screen, "stage", "もう一度 Esc でつづける")
+	m.show_title()
+	m.notification(Node.NOTIFICATION_APPLICATION_FOCUS_OUT)
+	eq(m.screen, "title", "面の外では止めない")
+	m.free()
+	return true
+
+
+func test_k_held_through_resume_does_not_spit() -> bool:
+	# K(戻る)で一時停止を抜けた時、その K はまだ押されている。離すまで吐かない。面の始まり(結果の画面の K)も同じ
+	var m := make_main()
+	m.play("1-1")
+	m.stage.world.twister.by_kind["can"] = [1, 0.06]  # 吐ける物を持たせる
+	m.stage.world.twister.mass = 0.06
+	m.stage._process(0.05)
+	m.pause("key")
+	Input.action_press("spit")
+	m._on_pause("resume")
+	m.stage._process(0.05)
+	m.stage._process(0.05)
+	eq(int(m.stage.counts.get("spit", 0)), 0, "押したままの K では吐かない")
+	Input.action_release("spit")
+	m.stage._process(0.05)
+	Input.action_press("spit")
+	m.stage._process(0.05)
+	m.stage._process(0.05)
+	Input.action_release("spit")
+	eq(int(m.stage.counts.get("spit", 0)), 1, "離してから押し直すと吐く")
+	m.free()
+	return true
+
+
+func test_bad_stage_goes_back_to_area_select() -> bool:
+	var m := make_main()
+	m.play("7-7")
+	ok(m.stage.world == null, "読み込まない")
+	eq(m.screen, "areas", "区域選択へ戻る(§10)")
+	var shown := false
+	for l: Node in m.current.find_children("*", "Label", true, false):
+		if "7-7" in (l as Label).text:
+			shown = true
+	ok(shown, "理由を出す")
+	m.free()
+	return true
+
+
+func test_settings_apply_now_and_save() -> bool:
+	var m := make_main()
+	m.show_settings("title")
+	var s: Control = m.current
+	s.step("shake", 1)  # 普通 → なし
+	s.step("flash", 1)
+	s.step("sfx", -1)
+	eq(m.stage.fx.shake_scale, 0.0, "揺れ 0 がすぐ効く")
+	eq(m.stage.fx.flash_on, false, "光なしがすぐ効く")
+	ok(absf(m.stage.sfx.volume - 0.7) < 0.001, "音量がすぐ効く")
+	s.step("shake", 1)
+	eq(m.stage.fx.shake_scale, 0.5, "半分")
+	var again := SaveStore.new(m.save_path)
+	again.load_or_new()
+	eq(again.setting("shake"), "half", "揺れが保存される")
+	eq(again.setting("flash"), false, "光が保存される")
+	m.free()
+	eq(Main.effects_of({"shake": "half", "flash": true}), {"shake": 0.5, "flash": true}, "半分")
+	eq(Main.effects_of({"shake": "full", "flash": false}), {"shake": 1.0, "flash": false}, "普通・光なし")
+	return true
+
+
+func test_keys_rebind_swap_and_save() -> bool:
+	var m := make_main()
+	m.show_settings("title")
+	m.show_keys("")
+	m.set_key("suck", KEY_L)
+	ok(InputMap.action_has_event("suck", key(KEY_L)) and not InputMap.action_has_event("suck", key(KEY_J)), "吸うが L になる")
+	m.set_key("spit", KEY_L)
+	eq(m.key_of("spit"), KEY_L, "吐くを L に")
+	eq(m.key_of("suck"), KEY_K, "同じキーだった吸うは、吐くの前のキー K と入れ替わる")
+	var pads := InputMap.action_get_events("spit").filter(func(e: InputEvent) -> bool: return e is InputEventJoypadButton)
+	eq(pads.size(), 1, "ゲームパッドの割り当ては残る")
+	var again := SaveStore.new(m.save_path)
+	again.load_or_new()
+	eq(again.key_of("spit", KEY_K), KEY_L, "保存される")
+	m._on_keys("reset")
+	eq(m.key_of("suck"), KEY_J, "初期に戻す")
+	ok(InputMap.action_has_event("spit", key(KEY_K)), "InputMap も戻る")
+	m.free()
+	return true
+
+
+func test_ended_records_and_opens_next_stage() -> bool:
+	var m := make_main()
+	m.play("1-1")
+	m._on_ended({"size": 4.0, "mass": 30.0, "target": 3.0, "grade": "B", "rows": [["can", 3, 0.18]], "biggest": "can"})
+	eq(m.screen, "result", "結果の画面")
+	eq(m.store.stage_best("1-1")["grade"], "B", "記録した")
+	ok(m.store.stage_open("1-2", m.stage_ids), "次の面が開く")
+	ok(m.current.find_child("next", true, false) != null, "次の面へ のボタン")
+	press(m, key(KEY_K))
+	eq(m.screen, "result", "開いてすぐの K(吐くの連打)は捨てる")
+	m.current.opened_at -= B.RESULT_WAIT_MS
+	press(m, key(KEY_K))
+	eq(m.screen, "areas", "待った後の K で区域選択へ")
+	m._on_result("next", "1-1")
+	eq(m.stage.stage_id, "1-2", "次の面へ")
+	m.free()
+	m = make_main()
+	m.play("1-1")
+	m._on_ended({"size": 2.0, "mass": 5.0, "target": 3.0, "grade": "C", "rows": [], "biggest": ""})
+	ok(not m.store.stage_open("1-2", m.stage_ids), "C では開かない")
+	ok(m.current.find_child("next", true, false) == null, "次の面へ のボタンは無い")
+	m.free()
+	return true

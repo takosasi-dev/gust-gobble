@@ -1,9 +1,10 @@
-# 面の画面: 経った時間ぶん world.step() を回し(1 フレームの上限は balance)、snapshot を描き、events を演出と音に渡す。時間切れで結果の画面。
-# 描く物: 地面と面の端・建物と邪魔物(Phase 2 は図形)・物(8 方向のシート、部品は図形)・竜巻の体と回る物(funnel・orbit)・大きさ・残り時間・目標。
-# 判定はしない(core)。replay を渡すと入力の代わりに記録を流す(--smoke)。カメラは ui/camera.gd、揺れと光は ui/fx.gd、結果は ui/result.gd。
+# 面の画面: 経った時間ぶん world.step() を回し(1 フレームの上限は balance)、snapshot を描き、events を演出と音に渡す。時間切れで ended を出す。
+# 描く物: 地面と面の端・建物と邪魔物(図形)・物(8 方向のシート、部品は図形)・竜巻の体と回る物(funnel・orbit)・大きさ・残り時間・目標。
+# 判定はしない(core)。replay を渡すと入力の代わりに記録を流す(--smoke)。paused の間は進めない(FR-17)。画面の切り替えは main.gd。
 extends Node2D
 
-signal replay_done
+signal ended(result: Dictionary)  # 時間切れ(結果の画面は main が出す)
+signal load_failed(message: String)  # 面を読めない(§10: main が区域選択へ戻す)
 
 const B := preload("res://core/balance.gd")
 const S := preload("res://core/strings.gd")
@@ -15,7 +16,6 @@ const Funnel := preload("res://ui/funnel.gd")
 const Orbit := preload("res://ui/orbit.gd")
 const Camera := preload("res://ui/camera.gd")
 const Fx := preload("res://ui/fx.gd")
-const Result := preload("res://ui/result.gd")
 const Sfx := preload("res://audio/sfx.gd")
 const PLACED_DIRS := [0, 1, 7, 0]  # 置いてある物の向き(正面寄りを id で散らす)
 const SOUNDS := {"pull": "pull", "bump": "bump", "milestone": "milestone", "building_warn": "warn", "building_break": "crash",
@@ -33,14 +33,13 @@ var sheets := {}
 var view := Node2D.new()  # 面の物と竜巻。カメラの寄りと位置(と揺れ)をこのノードに置く
 var glow := Node2D.new()  # 白く光らせる物を足し算で重ねる(view の子)
 var top := Node2D.new()  # 字(揺らさない)
-var panel := Node2D.new()  # 結果の画面
-var error := ""
+var paused := false  # 一時停止の間は step を回さず、時間も貯めない
 var replay: Array = []  # 空でなければ記録を流す
 var replay_pos := 0
-var ended_at := -1  # 時間切れになった画面の ms
 var _acc := 0.0
 var _spit_latch := false  # 押した「吐く」を、次に回す最初の step にだけ渡す
-var _done_sent := false
+var _spit_held := true  # 吐くのキーが押されたまま。離れるまで新しい押下に数えない(面の始まりと一時停止の後は真から)
+var _end_sent := false
 # 数え(--smoke とテストが読む)
 var counts := {}
 var bumped := {}
@@ -50,7 +49,6 @@ var orbit_max_seen := 0
 var draws := 0
 var painted := 0  # Funnel.paint が塗った物の絵の数の合計(描く所が最後まで走った証拠)
 var top_draws := 0  # 字を最後まで描いた回数
-var result_draws := 0  # 結果の画面を描いた回数
 var hazard_draws := 0  # 邪魔物と建物を描いた数の合計
 var water_frames := 0  # 放水を浴びている所を描いたフレームの数
 var wind_frames := 0  # 扇風機の風に押されている所を描いたフレームの数
@@ -61,7 +59,6 @@ func _ready() -> void:
 	add_child(sfx)
 	add_child(view)
 	add_child(top)
-	add_child(panel)
 	view.add_child(glow)
 	var add := CanvasItemMaterial.new()
 	add.blend_mode = CanvasItemMaterial.BLEND_MODE_ADD
@@ -69,20 +66,21 @@ func _ready() -> void:
 	view.draw.connect(_draw_view)
 	glow.draw.connect(_draw_glow)
 	top.draw.connect(_draw_top)
-	panel.draw.connect(_draw_panel)
 
 
-## 面を始める。読めなければ理由を出して止まる(§10。区域選択は Phase 3)。
-func start(id: String, seed_value: int = 1, replay_inputs: Array = []) -> void:
+## 面を始める。読めなければ load_failed で理由を出し(§10)、偽を返す。
+func start(id: String, seed_value: int = 1, replay_inputs: Array = []) -> bool:
 	stage_id = id
 	seed_used = seed_value
 	var cat := StageStore.load_catalog()
 	var loaded := StageStore.load_stage(id, cat["catalog"]) if cat["errors"].is_empty() else {"errors": cat["errors"]}
 	if not loaded["errors"].is_empty():
-		error = "%s\n%s" % [S.STAGE_ERROR, "\n".join(loaded["errors"])]
-		push_warning(error)
+		var message: String = S.STAGE_ERROR % [id, " / ".join(loaded["errors"])]
+		push_warning(message)
 		world = null
-		return
+		snap = {}
+		load_failed.emit(message)
+		return false
 	catalog = cat["catalog"]
 	for k: String in catalog:
 		match catalog[k]["type"]:
@@ -95,18 +93,34 @@ func start(id: String, seed_value: int = 1, replay_inputs: Array = []) -> void:
 	world = World.new(loaded["stage"], seed_value, catalog)
 	replay = replay_inputs
 	replay_pos = 0
-	ended_at = -1
 	_acc = 0.0
 	_spit_latch = false
-	_done_sent = false
+	_spit_held = true
+	_end_sent = false
+	paused = false
 	bumped = {}
 	cam.snap_to(world.twister.x, world.twister.size, world.props.width)
 	snap = world.snapshot(cam.half_w() + B.NEAR_MARGIN_PX)
+	return true
 
 
-## 同じ面を最初から(結果の画面から)。
+## 同じ面を最初から(一時停止の「面のやり直し」)。
 func retry() -> void:
 	start(stage_id, seed_used)
+
+
+## 一時停止を解く。止めていた間の時間と、止める前に押した「吐く」は捨て、押したままの K(一時停止を抜けた K)は離れるまで吐かない。
+func resume() -> void:
+	paused = false
+	_acc = 0.0
+	_spit_latch = false
+	_spit_held = true
+
+
+## 設定の揺れ(0・0.5・1)と白い光(共通 §4)。
+func set_effects(shake: float, flash: bool) -> void:
+	fx.shake_scale = shake
+	fx.flash_on = flash
 
 
 func _read_input() -> Dictionary:
@@ -122,9 +136,11 @@ func _read_input() -> Dictionary:
 
 func _process(delta: float) -> void:
 	var now := Time.get_ticks_msec()
-	if world != null and world.state() == "playing":
-		if Input.is_action_just_pressed("spit"):
+	if world != null and world.state() == "playing" and not paused:
+		var down := Input.is_action_pressed("spit")  # 押し下げの縁を自分で見る(ponytail: 1 フレームより短い押下は拾わない)
+		if down and not _spit_held:
 			_spit_latch = true
+		_spit_held = down
 		var steps := B.MAX_STEPS_PER_FRAME
 		if replay.is_empty():
 			_acc += delta
@@ -141,21 +157,17 @@ func _process(delta: float) -> void:
 			for e: Dictionary in world.events():
 				_on_event(e, now)
 			if world.state() != "playing":
-				ended_at = now
 				break
 		cam.follow(world.twister.x, world.twister.size, delta, world.props.width)
 		snap = world.snapshot(cam.half_w() + B.NEAR_MARGIN_PX)
-	if world != null and not replay.is_empty() and not _done_sent and (world.state() != "playing" or replay_pos >= replay.size()):
-		_done_sent = true
-		replay_done.emit()
-	elif world != null and replay.is_empty() and ended_at >= 0 and now - ended_at >= B.RESULT_WAIT_MS and Input.is_action_just_pressed("spit"):
-		retry()
+	if world != null and world.state() == "ended" and not _end_sent:
+		_end_sent = true
+		ended.emit(world.result())
 	view.position = cam.origin() + fx.offset(now)
 	view.scale = Vector2.ONE * cam.zoom
 	view.queue_redraw()
 	glow.queue_redraw()
 	top.queue_redraw()
-	panel.queue_redraw()
 
 
 func _on_event(e: Dictionary, now: int) -> void:
@@ -327,10 +339,7 @@ func _draw_glow() -> void:
 
 
 func _draw_top() -> void:
-	var font := ThemeDB.fallback_font
-	if error != "":
-		top.draw_string(font, Vector2(0, 340), error, HORIZONTAL_ALIGNMENT_CENTER, B.SCREEN_W, 26, Kit.UI["error"])
-		return
+	var font := Kit.font(600)
 	if snap.is_empty():
 		return
 	var now := Time.get_ticks_msec()
@@ -362,9 +371,3 @@ func _label(font: Font, at: Vector2, text: String, size: int, color: Color) -> v
 	top.draw_string_outline(font, at, text, HORIZONTAL_ALIGNMENT_LEFT, -1, size, maxi(6, size / 4), Kit.UI["line"])
 	top.draw_string(font, at, text, HORIZONTAL_ALIGNMENT_LEFT, -1, size, color)
 
-
-func _draw_panel() -> void:
-	if world == null or world.state() != "ended":
-		return
-	Result.paint(panel, world.result())
-	result_draws += 1

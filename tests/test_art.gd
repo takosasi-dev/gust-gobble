@@ -32,7 +32,7 @@ func test_sheet_counts_match_json() -> bool:
 func test_every_prop_has_8_direction_sheet() -> bool:
 	# props.json の全種類にシートがあり、8 方向のコマで、隣り合う向きの絵が 1 つも同じでない(前提 4: 同じだと回って見えない)
 	var cat: Dictionary = StageStore.load_catalog()["catalog"]
-	ok(cat.size() >= 10, "小物 10 種")
+	ok(cat.size() >= 20, "置く物 20 種")
 	for k: String in cat:
 		if cat[k]["type"] != "prop":
 			continue  # 建物と部品は Phase 5 まで図形(test_shape_colors_in_palette)

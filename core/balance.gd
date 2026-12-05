@@ -92,7 +92,7 @@ const FAN_SPIN := 9.0  # 羽の回る速さ(rad / 秒)
 const WIND_LINES := 5  # 風の筋の数
 const WIND_LINE_SPEED := 600.0  # 風の筋が流れる速さ(px / 秒)
 const TIME_LOW_SCALE := 1.4  # 残り 10 秒の数字の大きさ
-const RESULT_WAIT_MS := 800  # 結果の画面で、やり直しを受け付けるまで(押しっぱなしで飛ばさない)
+const RESULT_WAIT_MS := 800  # 結果の画面で、入力を受け付けるまで(時間切れの瞬間に押していたキーで飛ばさない)
 const RESULT_ROWS_MAX := 10  # 結果の画面に並べる種類の数
 
 # 竜巻の体(ui/funnel.gd)。長さは「竜巻の大きさ(m)× 1 m の px」に掛ける倍率
@@ -125,7 +125,7 @@ const ORBIT_U := [0.12, 0.92]  # 回る高さの割合の範囲
 const DEMO_ORBIT := [[0.35, 0.0, "trash_can"], [0.6, 2.1, "trash_can"], [0.85, 4.2, "trash_can"]]  # 確認画像(tools/shoot_funnel.gd)の回る物
 
 # 手応え(ui/fx.gd、共通 §4)
-const SHAKE_LEVELS := {"0": 0.0, "half": 0.5, "full": 1.0}  # 設定の画面は Phase 3。今は起動引数 --shake=0|half|full
+const SHAKE_LEVELS := {"0": 0.0, "half": 0.5, "full": 1.0}  # 設定の「画面の揺れ」(なし・半分・普通)
 const SHAKE_BUMP := 7.0  # 弾かれた時の揺れ(px)
 const SHAKE_MILESTONE := 12.0  # 区切りの大きさを超えた時(大きく出すのはここ 1 か所)
 const SHAKE_MS := 220
@@ -142,4 +142,5 @@ const SFX_VOICES := 8
 const GOBBLE_PITCH := [0.15, 1.6, 7, -5]  # 物の大きさ(m)[小, 大] → 半音 [小, 大]。小さい物ほど高い
 
 # --smoke(ui/main.gd)
-const SMOKE_TIMEOUT_SECONDS := 120.0
+const SMOKE_TIMEOUT_SECONDS := 110.0  # tools/gd.py の smoke の待ち(120 秒)より短く
+const SMOKE_MENU_FRAMES := 3  # --smoke で画面が出てから押すまでのフレーム

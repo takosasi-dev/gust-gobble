@@ -36,4 +36,9 @@ PALETTE = {
     "roof": "#8C3B2E",  # 物置の屋根(Phase 2 は図形)
     "plank": "#C9B48A",  # 物置の壁板
     "door": "#5B6E8C",  # 物置の戸
+    "teal": "#3FA7A0",  # じょうろ・すべり台の枠(Phase 3)
+    "drum": "#2F5F9E",  # ドラム缶(Phase 3)
+    "lamp": "#FBE7A1",  # 街灯の明かり(Phase 3)
+    "bark": "#7A5232",  # 木の幹(Phase 3)
+    "parasol": "#D9534F",  # パラソルの傘(Phase 3)
 }
