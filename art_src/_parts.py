@@ -1,4 +1,4 @@
-# Phase 3 で足した物の台本が使う形の部品(角の丸みが小さい箱・円錐台・面ごとに色を変える角錐)。render.py は "_" で始まる台本を物として描かない。
+# Phase 3 から足した物の台本が使う形の部品(角の丸みが小さい箱・円錐台・面ごとに色を変える角錐・2 点を結ぶ棒・車輪)。render.py は "_" で始まる台本を物として描かない。
 # 古い 10 種の台本は、それぞれが同じ _box・_frustum を持ったまま(描き直しの差分を出さないため触らない)。
 from palette import PALETTE as P
 
@@ -64,11 +64,28 @@ def striped_cone(kit, name, r, h, loc, colors, segments=6, line_w=0.02):
     return _finish(kit, obj, [kit.toon(c) for c in colors], line_w)
 
 
-def spin(size_px, center_m):
-    """8 方向の回転(spin の 8 コマ)の描き出しの指定。"""
+def bar(kit, name, p0, p1, thick, hexcol, y=0.0, depth=None, line_w=0.016):
+    """真横の面(x, z)で p0 から p1 へ結ぶ角棒(自転車の枠・はしご)。y は奥行きの位置、depth は奥行きの太さ(既定は thick)。"""
+    import math
+    dx, dz = p1[0] - p0[0], p1[1] - p0[1]
+    length = math.hypot(dx, dz)
+    ang = -math.degrees(math.atan2(dz, dx))
+    return box(kit, name, (length, depth or thick, thick), ((p0[0] + p1[0]) / 2, y, (p0[1] + p1[1]) / 2), hexcol,
+               min(thick, depth or thick) * 0.2, line_w, rot=(0, ang, 0))
+
+
+def wheel(kit, name, r, width, loc, tire, hub, line_w=0.02):
+    """車軸が奥行き(y)を向く車輪 2 個分の部品: タイヤと、手前の面のホイール。[タイヤ, ホイール] を返す。"""
+    return [frustum(kit, name, r, r, width, loc, tire, line_w, rot=(90, 0, 0)),
+            frustum(kit, name + "_hub", r * 0.55, r * 0.55, width * 1.06, loc, hub, line_w * 0.6, rot=(90, 0, 0))]
+
+
+def spin(size_px, center_m, px_per_m=160):
+    """8 方向の回転(spin の 8 コマ)の描き出しの指定。大きい物は px_per_m を下げる(画面の大きさは同じ、シートが小さくなる)。"""
     return {
         "size_px": size_px,
         "center_m": center_m,
+        "px_per_m": px_per_m,
         "pivot_m": (0.0, 0.0),
         "animations": {"spin": {"start": 1, "end": 8, "step": 1, "loop": True, "fps": 8}},
     }

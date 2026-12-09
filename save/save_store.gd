@@ -138,7 +138,7 @@ func stage_open(id: String, ids: Array) -> bool:
 	return cleared(stage_best(ids[i - 1]).get("grade", "C"))
 
 
-## 面を終えた結果を記録して書く。最大の大きさは大きい方、評価は上の方を残す。last_in_area(区域の最後の面)が B 以上なら次の区域を開く。
+## 面を終えた結果を記録して書く。最大の大きさは大きい方、評価は上の方を残す。last_in_area(区域の最後の面で、次の区域がある。main が決める)が B 以上なら次の区域を開く。
 ## {new_best: 最大の大きさを伸ばした, area_opened: 次の区域が開いた}。
 func record_result(id: String, grade: String, size: float, last_in_area: bool) -> Dictionary:
 	var old := stage_best(id)

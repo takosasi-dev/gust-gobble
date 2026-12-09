@@ -32,7 +32,7 @@ func test_sheet_counts_match_json() -> bool:
 func test_every_prop_has_8_direction_sheet() -> bool:
 	# props.json の全種類にシートがあり、8 方向のコマで、隣り合う向きの絵が 1 つも同じでない(前提 4: 同じだと回って見えない)
 	var cat: Dictionary = StageStore.load_catalog()["catalog"]
-	ok(cat.size() >= 20, "置く物 20 種")
+	ok(cat.size() >= 20, "置く物 20 種以上")
 	for k: String in cat:
 		if cat[k]["type"] != "prop":
 			continue  # 建物と部品は Phase 5 まで図形(test_shape_colors_in_palette)
@@ -42,7 +42,10 @@ func test_every_prop_has_8_direction_sheet() -> bool:
 		if s.is_empty():
 			continue
 		eq(s["frames"].get_frame_count("spin"), B.PROP_DIRS, "%s の向きの数" % name)
-		eq(float(s["scale"]), 0.5, "%s は 2 倍で描いて半分で出す" % name)
+		var sc := float(s["scale"])
+		ok(sc >= 0.5 and sc <= 2.5, "%s は 2 倍(scale 0.5)か、大きい物はもっと粗く描く(1 m 32 px 以上。scale %s)" % [name, sc])
+		var fr: Vector2 = s["size"]["spin"][0]
+		ok(maxf(fr.x, fr.y) * sc >= float(cat[k]["size"]) * B.SCREEN_PX_PER_M * 0.95, "%s のコマが物の大きさ %s m より小さい" % [name, cat[k]["size"]])
 		var img := Image.load_from_file(ProjectSettings.globalize_path("res://assets/sprites/%s.png" % name))
 		var doc: Dictionary = JSON.parse_string(FileAccess.get_file_as_string("res://assets/sprites/%s.json" % name))
 		var frames: Array = doc["animations"]["spin"]["frames"]

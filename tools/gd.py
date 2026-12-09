@@ -1,11 +1,12 @@
 """Godot と Blender を窓なしで回す入口(取り込み・テスト・書き出し・exe の smoke・絵の描き出し)。
 Godot の場所は環境変数 GODOT、Blender は BLENDER(無ければ PATH の godot / blender)。user:// は build/appdata に分ける。
+曲(assets/bgm/、git に入れない)は import・test・export・smoke・run の前に、無ければ tools/gen_bgm.py で作って取り込む。
 写し元: knock-chain の tools/gd.py(コミット 242bcba)。竜巻の体の試し描きの絵(funnel)を足した。
 
     python tools/gd.py import
     python tools/gd.py test [test_core ...]
     python tools/gd.py export          build/GustGobble.exe を作る
-    python tools/gd.py smoke           書き出した exe を --headless --smoke で起動し(タイトルから画面を通り 1-1 を記録のとおり遊ぶ)、終了コード 0 と SMOKE_OK を見る
+    python tools/gd.py smoke           書き出した exe を --headless --smoke で起動し(タイトルから画面を通り、1-1〜4-3 を記録のとおり遊んで区域 4 まで開く)、終了コード 0 と SMOKE_OK を見る
     python tools/gd.py art [<物> ...]  Blender で描き出し(art_out/)、シートにまとめる(assets/sprites/)
     python tools/gd.py funnel          竜巻の体の形を Godot から書き出し(build/funnel_ops.json)、Pillow で塗って docs/phase0-funnel.png にする
     python tools/gd.py run res://tools/<スクリプト>.gd [引数 ...]
@@ -56,12 +57,27 @@ def godot(args: list[str], timeout: int = 600, need: bytes = b"") -> int:
     return _run([GODOT, "--headless", "--path", str(ROOT), *args], timeout, need)
 
 
+def ensure_bgm() -> int:
+    """曲(git に入れない)が無ければ tools/gen_bgm.py で作り、取り込まれていない曲があれば Godot に取り込ませる。"""
+    code = _run([sys.executable, str(ROOT / "tools" / "gen_bgm.py")], 600, need=b"BGM_OK")
+    if code != 0:
+        return code
+    bgm = ROOT / "assets" / "bgm"
+    if any(not (w.parent / (w.name + ".import")).exists() for w in bgm.glob("*.wav")):
+        return godot(["--import"])
+    return 0
+
+
 def main() -> int:
     sys.stdout.reconfigure(encoding="utf-8", errors="replace")
     if len(sys.argv) < 2:
         print(__doc__)
         return 2
     cmd, rest = sys.argv[1], sys.argv[2:]
+    if cmd in ("import", "test", "export", "smoke", "run"):
+        code = ensure_bgm()
+        if code != 0:
+            return code
     if cmd == "import":
         return godot(["--import"])
     if cmd == "test":
@@ -75,11 +91,11 @@ def main() -> int:
         if code == 0:
             print(f"EXPORT_OK {EXE.name} {EXE.stat().st_size} バイト")
         return code
-    if cmd == "smoke":  # 窓も音も出さない(--headless)。タイトルから 1-1 を自動で遊び、結果と保存まで見たら SMOKE_OK
+    if cmd == "smoke":  # 窓も音も出さない(--headless)。タイトルから 12 面を自動で遊び、区域の解放と保存まで見たら SMOKE_OK
         if not EXE.exists():
             print("先に python tools/gd.py export")
             return 1
-        return _run([str(EXE), "--headless", "--", "--smoke"], 120, need=b"SMOKE_OK")
+        return _run([str(EXE), "--headless", "--", "--smoke"], 300, need=b"SMOKE_OK")
     if cmd == "art":
         out = ROOT / "art_out"
         code = _run([BLENDER, "--background", "--factory-startup", "--python", str(ROOT / "tools" / "art" / "render.py"),

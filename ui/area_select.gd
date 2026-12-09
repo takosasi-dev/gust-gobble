@@ -1,10 +1,12 @@
-# 区域選択の画面(FR-14): data/stages にある区域ごとに面を並べる。開いている面(保存の stage_open)だけ選べる。
+# 区域選択の画面(FR-14): data/stages にある区域ごとに 1 行で面を並べる(開いていない区域も出す)。開いている面(保存の stage_open)だけ選べる。
 # 面のボタンには番号・名前・最高の評価、選んでいる面の最高・目標・制限時間を下に出す。面を読めずに戻った時は理由を上に出す(§10)。
 # 面を選ぶと chosen("stage:<id>")、戻ると chosen("back")。写し元: knock-chain の ui/area_select.gd(コミット ecb5ef4)の形。
 extends "res://ui/screen.gd"
 
 const S := preload("res://core/strings.gd")
-const COLUMNS := 3
+const AREA_LABEL_W := 220.0  # 区域の名前の幅
+const TILE_W := 250.0  # 面のボタン(4 区域 x 3 面が 1280x720 に収まる大きさ。tests/test_screens.gd が見る)
+const TILE_H := 92.0
 
 var detail: Label
 var _store: RefCounted
@@ -19,7 +21,7 @@ func setup(ids: Array, info: Dictionary, store: RefCounted, focus_id: String, er
 	_info = info
 	_ids = ids
 	backdrop(Kit.C_BG)
-	add_label(S.AREA_SELECT, 48, Kit.C_FOCUS, 800)
+	add_label(S.AREA_SELECT, 40, Kit.C_FOCUS, 800)
 	if error != "":
 		add_label(error, 20, Kit.C_WARN)
 	add_label(S.AREA_HINT, 22, Kit.C_DIM)
@@ -28,27 +30,26 @@ func setup(ids: Array, info: Dictionary, store: RefCounted, focus_id: String, er
 		var a := int(id.split("-")[0])
 		if not a in areas:
 			areas.append(a)
-	for a: int in areas:
-		if a > store.areas_open():
-			continue  # 開いていない区域は出さない(区域 2 からは Phase 4 で作る)
-		add_label(S.AREA_FMT % [a, S.AREA_NAMES.get(a, "")], 32, Kit.C_TEXT, 700)
-		var grid := GridContainer.new()
-		grid.columns = COLUMNS
-		grid.size_flags_horizontal = Control.SIZE_SHRINK_CENTER
-		grid.add_theme_constant_override("h_separation", 16)
-		grid.add_theme_constant_override("v_separation", 16)
-		box.add_child(grid)
+	for a: int in areas:  # 開いていない区域も出す(面は選べない。Phase 4 の決定: 作った区域は区域選択に出す)
+		var row := HBoxContainer.new()
+		row.alignment = BoxContainer.ALIGNMENT_CENTER
+		row.add_theme_constant_override("separation", 16)
+		box.add_child(row)
+		var title := Kit.label(S.AREA_FMT % [a, S.AREA_NAMES.get(a, "")], 26, Kit.C_TEXT if a <= store.areas_open() else Kit.C_DIM, 700)
+		title.custom_minimum_size.x = AREA_LABEL_W
+		title.horizontal_alignment = HORIZONTAL_ALIGNMENT_RIGHT
+		row.add_child(title)
 		for id: String in ids:
 			if int(id.split("-")[0]) != a:
 				continue
 			var open: bool = store.stage_open(id, ids)
 			var mark: String = store.stage_best(id).get("grade", S.NO_GRADE) if open else S.LOCKED
-			var b := Kit.button("stage_" + id, S.STAGE_TILE % [id, S.STAGE_NAMES.get(id, ""), mark], 24, 260.0)
-			b.custom_minimum_size.y = 130
+			var b := Kit.button("stage_" + id, S.STAGE_TILE % [id, S.STAGE_NAMES.get(id, ""), mark], 18, TILE_W)
+			b.custom_minimum_size.y = TILE_H
 			b.disabled = not open
 			b.pressed.connect(func() -> void: chosen.emit("stage:" + id))
 			b.focus_entered.connect(_show_best.bind(id))
-			grid.add_child(b)
+			row.add_child(b)
 			if open and (first_focus == null or id == focus_id):
 				first_focus = b
 	detail = add_label("", 22, Kit.C_TEXT)

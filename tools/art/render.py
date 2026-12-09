@@ -14,7 +14,9 @@ ROOT = Path(__file__).resolve().parents[2]
 ART_SRC = ROOT / "art_src"
 sys.path.insert(0, str(ART_SRC))
 
-PX_PER_M = 160  # 描く大きさ(画面の 2 倍)。画面では 1 m = 80 px(0.6 m のゴミ箱が 48 px)。全部の物で同じにする(共通 §5.2)
+PX_PER_M = 160  # 描く大きさ(画面の 2 倍)。画面では 1 m = 80 px(0.6 m のゴミ箱が 48 px)。共通 §5.2
+# 大きい物(区域 2〜4 の車・船など)は build() が px_per_m で細かさを下げてよい(シートがテクスチャの上限を超えないように)。
+# 画面の大きさは変わらない(pack.py が json の scale を 80 / px_per_m にする)。引いたカメラで見る物なので粗くても目立たない
 FPS = 24  # 動きを作る速さ。描き出しは物ごとの step コマ送り
 
 
@@ -46,12 +48,12 @@ def reset():
     return sc
 
 
-def camera(sc, size_px, center_m):
-    """真横(-Y から +Y を見る)の平行投影。size_px は (幅, 高さ)、center_m は画の中心の (x, z)。"""
+def camera(sc, size_px, center_m, ppm=PX_PER_M):
+    """真横(-Y から +Y を見る)の平行投影。size_px は (幅, 高さ)、center_m は画の中心の (x, z)、ppm は 1 m の px。"""
     cam = bpy.data.cameras.new("cam")
     cam.type = "ORTHO"
     w, h = size_px
-    cam.ortho_scale = max(w, h) / PX_PER_M
+    cam.ortho_scale = max(w, h) / ppm
     obj = bpy.data.objects.new("cam", cam)
     obj.location = (center_m[0], -20.0, center_m[1])
     obj.rotation_euler = (math.radians(90), 0, 0)
@@ -61,9 +63,9 @@ def camera(sc, size_px, center_m):
     sc.render.resolution_percentage = 100
 
 
-def to_px(x_m, z_m, size_px, center_m):
+def to_px(x_m, z_m, size_px, center_m, ppm=PX_PER_M):
     w, h = size_px
-    return [round(w / 2 + (x_m - center_m[0]) * PX_PER_M), round(h / 2 - (z_m - center_m[1]) * PX_PER_M)]
+    return [round(w / 2 + (x_m - center_m[0]) * ppm), round(h / 2 - (z_m - center_m[1]) * ppm)]
 
 
 # ---------- 材質 ----------
@@ -203,9 +205,10 @@ def render_thing(name, out_root):
     _MATS.clear()
     mod = load_thing(name)
     info = mod.build(sys.modules[__name__])  # → {"size_px", "center_m", "pivot_m", "animations": {動き: {start, end, step, loop, marks}}}
-    camera(sc, info["size_px"], info["center_m"])
-    pivot = to_px(*info["pivot_m"], info["size_px"], info["center_m"])
-    meta = {"name": name, "size": list(info["size_px"]), "animations": {}}
+    ppm = info.get("px_per_m", PX_PER_M)
+    camera(sc, info["size_px"], info["center_m"], ppm)
+    pivot = to_px(*info["pivot_m"], info["size_px"], info["center_m"], ppm)
+    meta = {"name": name, "size": list(info["size_px"]), "px_per_m": ppm, "animations": {}}
     for anim, a in info["animations"].items():
         folder = out_root / name / anim
         folder.mkdir(parents=True, exist_ok=True)

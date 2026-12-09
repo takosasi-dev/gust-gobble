@@ -10,6 +10,9 @@
 # 字体の原本(tools/subset_font.py が取って sha256 を照らす。絞った物は assets/fonts/ に入れる)
 /tools/font_src/
 
+# 曲(tools/gen_bgm.py が作る。tools/gd.py の import・test・export・smoke の前に無ければ作る)
+/assets/bgm/
+
 # OS / エディター
 .DS_Store
 Thumbs.db

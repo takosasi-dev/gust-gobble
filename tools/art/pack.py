@@ -8,7 +8,8 @@ from pathlib import Path
 
 from PIL import Image, ImageStat
 
-SCALE = 0.5  # 2 倍で描いて画面では半分(共通 §5.2)
+SCALE = 0.5  # 2 倍で描いて画面では半分(共通 §5.2)。render.py の px_per_m を下げた物は、その分だけ大きく出す
+PX_PER_M = 160
 
 
 def avg_color(images):
@@ -28,7 +29,7 @@ def pack(thing: Path, out: Path) -> bool:
     anims = meta["animations"]
     cols = max(len(a["frames"]) for a in anims.values())
     sheet = Image.new("RGBA", (cols * w, len(anims) * h), (0, 0, 0, 0))
-    doc = {"version": 1, "name": meta["name"], "scale": SCALE, "animations": {}}
+    doc = {"version": 1, "name": meta["name"], "scale": SCALE * PX_PER_M / meta.get("px_per_m", PX_PER_M), "animations": {}}
     ok = True
     all_images = []
     for row, (name, a) in enumerate(anims.items()):

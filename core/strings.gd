@@ -23,9 +23,11 @@ const SAVE_BROKEN := "保存が読めなかったので、新しく始めまし�
 # 区域選択(FR-14)
 const AREA_SELECT := "区域選択"
 const AREA_FMT := "区域 %d  %s"
-const AREA_NAMES := {1: "公園"}
+const AREA_NAMES := {1: "公園", 2: "住宅街", 3: "港", 4: "都心"}
 const AREA_HINT := "目標の大きさに届く(評価 B 以上)と、次の面が開きます"
-const STAGE_NAMES := {"1-1": "公園の入口", "1-2": "噴水の広場", "1-3": "公園の奥"}
+const STAGE_NAMES := {"1-1": "公園の入口", "1-2": "噴水の広場", "1-3": "公園の奥", "2-1": "静かな通り", "2-2": "ゴミ出しの朝", "2-3": "坂の上の団地",
+	"3-1": "朝の船着き場", "3-2": "コンテナ置き場", "3-3": "漁港の奥",
+	"4-1": "駅前の通り", "4-2": "大きな交差点", "4-3": "都心の真ん中"}
 const STAGE_TILE := "%s\n%s\n%s"  # id・名前・評価(まだなら NO_GRADE、開いていなければ LOCKED)
 const NO_GRADE := "-"
 const LOCKED := "まだ開いていない"
@@ -62,7 +64,7 @@ const PAUSE_WHY := {"key": "", "focus": "窓が選ばれていないので止め
 
 # 設定(FR-18・FR-19)
 const SETTINGS := "設定"
-const SET_SFX := "効果音の音量: %d%%"
+const SET_SFX := "音量(効果音と曲): %d%%"
 const SET_SHAKE := "画面の揺れ: %s"
 const SHAKE_NAMES := {"0": "なし", "half": "半分", "full": "普通"}
 const SET_FLASH := "白い光: %s"
@@ -103,4 +105,47 @@ const KIND_NAMES := {
 	"door": "戸",
 	"shed": "物置",
 	"house": "家",
+	"laundry_basket": "洗濯かご",
+	"ac_unit": "エアコンの室外機",
+	"mailbox": "郵便受け",
+	"bicycle": "自転車",
+	"scooter": "原付",
+	"fridge": "冷蔵庫",
+	"trampoline": "トランポリン",
+	"utility_pole": "電柱",
+	"car": "乗用車",
+	"delivery_van": "配達のバン",
+	"big_roof": "大屋根",
+	"balcony": "ベランダ",
+	"slab": "床板",
+	"two_story": "二階建ての家",
+	"apartment": "アパート",
+	"crate": "木箱",
+	"life_ring": "浮き輪",
+	"bollard": "係船柱",
+	"buoy": "ブイ",
+	"rope_reel": "綱の巻き",
+	"anchor": "錨",
+	"forklift": "フォークリフト",
+	"small_boat": "小舟",
+	"container": "コンテナ",
+	"fishing_boat": "漁船",
+	"steel_sheet": "鉄板",
+	"shutter": "シャッター",
+	"harbor_office": "港の事務所",
+	"warehouse": "倉庫",
+	"a_frame_sign": "立て看板",
+	"mail_post": "郵便ポスト",
+	"phone_booth": "電話ボックス",
+	"kiosk": "売店",
+	"traffic_light": "信号機",
+	"taxi": "タクシー",
+	"billboard": "看板",
+	"dump_truck": "ダンプカー",
+	"bus": "バス",
+	"mobile_crane": "クレーン車",
+	"glass_wall": "ガラスの壁",
+	"steel_beam": "鉄骨",
+	"office": "オフィスビル",
+	"department_store": "百貨店",
 }

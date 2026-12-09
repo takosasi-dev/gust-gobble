@@ -139,8 +139,10 @@ const SHAKE_HIT := 5.0  # 吐いた物が当たった時
 # 効果音(audio/sfx.gd)
 const SFX_VOLUME_DB := -6.0
 const SFX_VOICES := 8
+const BGM_VOLUME_DB := -8.0  # 曲(audio/bgm.gd)。設定の音量を掛ける前の大きさ(Phase 4 で足した。目安)
 const GOBBLE_PITCH := [0.15, 1.6, 7, -5]  # 物の大きさ(m)[小, 大] → 半音 [小, 大]。小さい物ほど高い
 
 # --smoke(ui/main.gd)
-const SMOKE_TIMEOUT_SECONDS := 110.0  # tools/gd.py の smoke の待ち(120 秒)より短く
+const SMOKE_TIMEOUT_SECONDS := 280.0  # tools/gd.py の smoke の待ち(300 秒)より短く。Phase 4 で 12 面を通すので伸ばした
+const REPLAY_STEPS_PER_FRAME := 32  # 記録を流す時(--smoke だけ)の 1 フレームの step の数
 const SMOKE_MENU_FRAMES := 3  # --smoke で画面が出てから押すまでのフレーム

@@ -30,16 +30,39 @@ static func play(stage_id: String, each_ticks: int = 0) -> Dictionary:
 func test_ac2_bundled_data_passes() -> bool:
 	var cat := StageStore.load_catalog()
 	eq(cat["errors"], [], "props.json の検査")
-	var types := {}
+	var props_in := {}  # 区域 → 置く物の種類の数(FR-16: 区域ごとに 10 以上)
 	for k: String in cat["catalog"]:
-		types[cat["catalog"][k]["type"]] = int(types.get(cat["catalog"][k]["type"], 0)) + 1
-	eq(types, {"prop": 20, "part": 3, "building": 2}, "置く物 20 種(Phase 3)・建物の部品 3 種・建物 2 種(物置・家)")
+		var e: Dictionary = cat["catalog"][k]
+		if e["type"] == "prop":
+			props_in[int(e["area"])] = int(props_in.get(int(e["area"]), 0)) + 1
 	var ids := StageStore.list_ids()
-	eq(ids, ["1-1", "1-2", "1-3"], "区域 1 の 3 面(Phase 3。区域 2〜4 は Phase 4)")
+	var stages_in := {}  # 区域 → 面の数
 	for id: String in ids:
+		stages_in[int(id.split("-")[0])] = int(stages_in.get(int(id.split("-")[0]), 0)) + 1
 		eq(StageStore.load_stage(id, cat["catalog"])["errors"], [], "%s の検査" % id)
-	for k: String in cat["catalog"]:
-		eq(int(cat["catalog"][k]["area"]), 1, "%s は区域 1" % k)
+	for a: int in stages_in:
+		eq(stages_in[a], 3, "区域 %d の面は 3 つ" % a)
+		ok(int(props_in.get(a, 0)) >= 10, "区域 %d の置く物が 10 種以上(%d 種)" % [a, int(props_in.get(a, 0))])
+	eq(stages_in.keys().filter(func(a: int) -> bool: return a < 1 or a > 4), [], "区域は 1〜4")
+	return true
+
+
+func test_ac9_four_areas_three_stages_and_40_kinds() -> bool:
+	# AC-9: 区域 1〜4 に面が各 3、props.json の置く物の種類が 40 以上(FR-16: 区域ごとに 10 以上)
+	var cat: Dictionary = StageStore.load_catalog()["catalog"]
+	var kinds := 0
+	var per := {}
+	for k: String in cat:
+		if cat[k]["type"] == "prop":
+			kinds += 1
+			per[int(cat[k]["area"])] = int(per.get(int(cat[k]["area"]), 0)) + 1
+	ok(kinds >= 40, "置く物 %d 種(40 以上)" % kinds)
+	var want: Array = []
+	for a in range(1, 5):
+		ok(int(per.get(a, 0)) >= 10, "区域 %d の置く物 %d 種(10 以上)" % [a, int(per.get(a, 0))])
+		for n in range(1, 4):
+			want.append("%d-%d" % [a, n])
+	eq(StageStore.list_ids(), want, "区域 1〜4 に面が各 3")
 	return true
 
 

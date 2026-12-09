@@ -184,3 +184,39 @@ func test_spit_breaks_building_regardless_of_size() -> bool:
 	eq(T.types(e, "building_warn").size(), 0, "吐いて割る時は揺れを待たない")
 	eq(T.types(e, "building_break").size(), 1, "割れる")
 	return true
+
+
+func test_every_bundled_building_warns_before_break() -> bool:
+	# 同梱の全部の建物(区域 1〜4)で、飲める大きさになって吸う範囲に入ると BREAK_WARN_TICKS ちょうど揺れてから割れ、部品が表のとおり出る
+	var StageStore := preload("res://core/stage_store.gd")
+	var cat: Dictionary = StageStore.load_catalog()["catalog"]
+	var n := 0
+	for k: String in cat:
+		if cat[k]["type"] != "building":
+			continue
+		n += 1
+		var size: float = cat[k]["size"]
+		var s := stage([], [[k, 1000.0 + size * B.SCREEN_PX_PER_M]], [], 8000.0 + size * 400.0)
+		var w := World.new(s, 1, cat)
+		T.give(w, pow(size / B.ABSORB_RATIO, 1.0 / B.SIZE_EXP) - 1.0 + 0.01)
+		var warn_at := -1
+		var break_at := -1
+		var parts: Array = []
+		for i in 200:
+			w.step(IDLE)
+			for ev: Dictionary in w.events():
+				if ev["type"] == "building_warn" and warn_at < 0:
+					warn_at = w.tick
+				elif ev["type"] == "building_break":
+					break_at = w.tick
+					parts = ev["parts"]
+			if break_at > 0:
+				break
+		ok(warn_at > 0, "%s が揺れる" % k)
+		eq(break_at - warn_at, B.BREAK_WARN_TICKS, "%s は予兆の長さちょうどで割れる" % k)
+		var want := 0
+		for row: Array in cat[k]["parts"]:
+			want += int(row[1])
+		eq(parts.size(), want, "%s の部品の数" % k)
+	ok(n >= 2, "建物がある")
+	return true

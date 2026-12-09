@@ -1,6 +1,7 @@
 # 画面の切り替え: タイトル → 区域選択 → 面 → 結果、設定・キーの割り当て・一時停止(§2・FR-14・FR-17〜FR-19)。面は ui/stage_view.gd、画面は ui/<名前>.gd。
 # 保存(save/save_store.gd)を読み、設定とキーをすぐ効かせて書く。窓のフォーカスが外れた・ゲームパッドが抜けたら一時停止(FR-17)。
-# --smoke: タイトルから設定とキーを 1 つずつ変え、区域選択 → 1-1 を記録のとおり自動で遊び(途中で一時停止)→ 結果 → 区域選択、保存を読み直して見る。
+# --smoke: タイトルから設定とキーを 1 つずつ変え、区域選択 → 1-1 を記録のとおり自動で遊び(途中で一時停止)→ 結果 → 区域選択、
+# 続けて区域選択のボタンから 1-2〜4-3 を順に遊んで区域 4 まで開き(Phase 4)、保存を読み直して見る。
 extends Node2D
 
 const B := preload("res://core/balance.gd")
@@ -15,6 +16,7 @@ const Result := preload("res://ui/result.gd")
 const Settings := preload("res://ui/settings.gd")
 const Keys := preload("res://ui/keys.gd")
 const Pause := preload("res://ui/pause.gd")
+const Bgm := preload("res://audio/bgm.gd")
 const SMOKE_STAGE := "1-1"
 const SMOKE_NEED := ["gobble", "bump", "scatter", "milestone", "spit", "spit_hit", "building_warn", "building_break", "time_low", "stage_end"]
 const SMOKE_KEY := KEY_L  # --smoke が「左へ動く」に割り当てるキー
@@ -40,6 +42,7 @@ const UI_EXTRA := {
 var save_path := "user://save.json"  # --smoke は別の場所にする(本物の保存を触らない)
 var store: SaveStore
 var stage: StageView
+var bgm: Bgm  # 区域の曲(面を遊んでいる間と結果の画面で鳴らす)
 var menus := CanvasLayer.new()
 var screen := ""  # "title" | "areas" | "stage" | "result" | "settings" | "keys" | "pause"
 var current: Control  # 今の画面(面を遊んでいる間は null)
@@ -106,6 +109,8 @@ func _ready() -> void:
 	stage.ended.connect(_on_ended)
 	stage.load_failed.connect(_on_load_failed)
 	add_child(stage)
+	bgm = Bgm.new()
+	add_child(bgm)
 	add_child(menus)
 	_apply_settings()
 	apply_keys()
@@ -125,6 +130,7 @@ func _apply_settings() -> void:
 	var fx := effects_of(store.data["settings"])
 	stage.set_effects(fx["shake"], fx["flash"])
 	stage.sfx.set_volume(float(store.setting("sfx")))
+	bgm.set_volume(float(store.setting("sfx")))  # 設定の音量は 1 つ(FR-18)。効果音と曲の両方に効く
 
 
 func _set_screen(screen_name: String, node: Control) -> void:
@@ -140,6 +146,7 @@ func _set_screen(screen_name: String, node: Control) -> void:
 
 
 func _leave_stage() -> void:
+	bgm.stop()
 	stage.visible = false
 	stage.world = null
 	stage.snap = {}
@@ -181,6 +188,7 @@ func _on_areas(what: String) -> void:
 func play(id: String) -> void:
 	_set_screen("stage", null)
 	stage.visible = true
+	bgm.play(int(id.split("-")[0]))
 	if smoke:
 		var rec := Replay.load_replay(id)
 		stage.start(id, int(rec.get("seed", 1)), Replay.expand(rec.get("inputs", [])))
@@ -322,7 +330,9 @@ func _on_joy_connection(_device: int, connected: bool) -> void:
 func _on_ended(r: Dictionary) -> void:
 	var id: String = stage.stage_id
 	var nxt := _next_in_area(id)
-	var saved := store.record_result(id, r["grade"], float(r["size"]), nxt == "")
+	var area := int(id.split("-")[0])
+	var opens_area := nxt == "" and stage_ids.any(func(s: String) -> bool: return int(s.split("-")[0]) == area + 1)  # 最後の区域の後は開かない
+	var saved := store.record_result(id, r["grade"], float(r["size"]), opens_area)
 	_smoke_grades.append(r["grade"])
 	var res := Result.new()
 	res.setup(id, r, saved, nxt, nxt != "" and store.stage_open(nxt, stage_ids))
@@ -357,8 +367,10 @@ func _smoke_setup() -> void:
 		["settings", "ui_down"], ["settings", "ui_down"], ["settings", "ui_accept"], ["keys", "ui_accept"], ["keys", "key"],
 		["keys", "ui_cancel"], ["settings", "ui_cancel"], ["title", "ui_accept"], ["areas", "ui_accept"],
 		["stage", "pause"], ["pause", "ui_accept"],  # 1-1 の途中で止めて、つづける
-		["result", "ui_down"], ["result", "ui_down"], ["result", "ui_accept"],  # 次の面へ・もう一度・区域選択へ の 3 つ目
-		["areas", "end"]]
+		["result", "ui_down"], ["result", "ui_down"], ["result", "ui_accept"]]  # 次の面へ・もう一度・区域選択へ の 3 つ目
+	for id: String in stage_ids.slice(1):  # 残りの面を区域選択のボタンから順に(開いていなければ止まって失敗)
+		_smoke_plan += [["areas", "pick:stage_" + id], ["result", "pick:areas"]]
+	_smoke_plan.append(["areas", "end"])
 
 
 func _process(_delta: float) -> void:
@@ -378,6 +390,13 @@ func _process(_delta: float) -> void:
 	if step[1] == "end":
 		_smoke_end(true)
 		return
+	if step[1].begins_with("pick:"):  # その名前のボタンを選んで決定(選べないボタンなら押さない → 時間切れで失敗)
+		var b: Button = current.find_child(step[1].trim_prefix("pick:"), true, false) if current != null else null
+		if b == null or b.disabled:
+			push_warning("smoke: %s を押せない" % step[1])
+			return
+		b.grab_focus()
+		step[1] = "ui_accept"
 	if step[1] == "key":
 		for pressed: bool in [true, false]:
 			var k := InputEventKey.new()
@@ -404,7 +423,7 @@ func _smoke_end(finished: bool) -> void:
 	var font := load(Kit.FONT_PATH) as FontFile
 	var font_ok: bool = font != null and font.has_char("竜".unicode_at(0)) \
 		and ProjectSettings.get_setting("gui/theme/custom_font") == Kit.FONT_PATH
-	print("SMOKE stage=%s pull=%d gobble=%d bump=%d scatter=%d milestone=%d late_gobble=%d spit=%d spit_hit=%d warn=%d break=%d time_low=%d end=%d" % [
+	print("SMOKE first=%s(数えは 12 面の合計) pull=%d gobble=%d bump=%d scatter=%d milestone=%d late_gobble=%d spit=%d spit_hit=%d warn=%d break=%d time_low=%d end=%d" % [
 		SMOKE_STAGE, c.get("pull", 0), c.get("gobble", 0), c.get("bump", 0), c.get("scatter", 0), c.get("milestone", 0), stage.late_gobbles,
 		c.get("spit", 0), c.get("spit_hit", 0), c.get("building_warn", 0), c.get("building_break", 0), c.get("time_low", 0), c.get("stage_end", 0)])
 	print("SMOKE grades=%s orbit_max=%d sfx=%d draws=%d painted=%d top=%d hazards_drawn=%d water_frames=%d wind_frames=%d font=%s" % [
@@ -412,7 +431,11 @@ func _smoke_end(finished: bool) -> void:
 		stage.water_frames, stage.wind_frames, font_ok])
 	print("SMOKE screens=%s saved=%s next=%s next_open=%s shake=%s key_left=%s stages=%d" % [",".join(_smoke_screens.keys()), best, nxt,
 		saved.stage_open(nxt, stage_ids), saved.setting("shake"), OS.get_keycode_string(saved.key_of("move_left", KEY_A) as Key), stage_ids.size()])
-	var ok: bool = finished and not saved.broken and _smoke_grades.size() == 1 and _smoke_grades[0] != "C"
+	var recorded := stage_ids.filter(func(id: String) -> bool: return not saved.stage_best(id).is_empty())
+	print("SMOKE areas_open=%d recorded=%d/%d last_open=%s bgm_loaded=%d bgm_started=%d bgm_volume=%.2f" % [saved.areas_open(), recorded.size(),
+		stage_ids.size(), saved.stage_open(stage_ids[-1], stage_ids), bgm.loaded, bgm.started, bgm.volume])
+	var ok: bool = finished and not saved.broken and _smoke_grades.size() == stage_ids.size() and not "C" in _smoke_grades
+	ok = ok and saved.areas_open() == 4 and recorded.size() == stage_ids.size() and bgm.loaded == 4 and bgm.started >= stage_ids.size()
 	ok = ok and int(c.get("gobble", 0)) >= 100 and stage.late_gobbles >= 1 and SMOKE_NEED.all(func(k: String) -> bool: return int(c.get(k, 0)) >= 1)
 	ok = ok and stage.orbit_max_seen <= B.ORBIT_MAX and stage.draws > 0 and stage.painted > 0 and stage.top_draws > 0 \
 		and stage.hazard_draws > 0 and stage.water_frames > 0 and stage.wind_frames > 0 and font_ok

@@ -6,6 +6,7 @@ extends "res://tests/suite.gd"
 const B := preload("res://core/balance.gd")
 const Main := preload("res://ui/main.gd")
 const SaveStore := preload("res://save/save_store.gd")
+const AreaSelect := preload("res://ui/area_select.gd")
 const DIR := "user://test_main"
 
 
@@ -208,5 +209,39 @@ func test_ended_records_and_opens_next_stage() -> bool:
 	m._on_ended({"size": 2.0, "mass": 5.0, "target": 3.0, "grade": "C", "rows": [], "biggest": ""})
 	ok(not m.store.stage_open("1-2", m.stage_ids), "C では開かない")
 	ok(m.current.find_child("next", true, false) == null, "次の面へ のボタンは無い")
+	m.free()
+	return true
+
+
+func test_area_select_shows_locked_areas_and_fits() -> bool:
+	# 作った区域は開く前から出す(Phase 4 の決定)。4 区域 x 3 面が 1280x720 に収まり、開いていない区域の面は選べない
+	var ids := []
+	for a in range(1, 5):
+		for n in range(1, 4):
+			ids.append("%d-%d" % [a, n])
+	var store := SaveStore.new(DIR.path_join("layout.json"))
+	store.data = SaveStore.fresh()
+	var s: Control = AreaSelect.new()
+	s.setup(ids, {}, store, "", "面 x を読み込めないので、区域選択に戻りました: 長い理由の行")
+	for id: String in ids:
+		var b: Button = s.find_child("stage_" + id, true, false)
+		ok(b != null, "%s のボタンがある" % id)
+		if b != null:
+			eq(b.disabled, id != "1-1", "%s は開いていれば選べる" % id)
+	var need: Vector2 = s.box.get_combined_minimum_size()
+	ok(need.x <= B.SCREEN_W and need.y <= B.SCREEN_H, "区域選択が画面に収まる(%s)" % need)
+	s.free()
+	return true
+
+
+func test_last_area_does_not_open_a_missing_area() -> bool:
+	var m := make_main()
+	var last: String = m.stage_ids[-1]
+	m.store.data["areas_open"] = int(last.split("-")[0])
+	m.play(last)
+	m._on_ended({"size": 40.0, "mass": 300.0, "target": 3.0, "grade": "S", "rows": [], "biggest": ""})
+	eq(m.store.areas_open(), int(last.split("-")[0]), "最後の区域の最後の面の後に、無い区域を開かない")
+	ok(not m.current.find_children("*", "Label", true, false).any(func(l: Label) -> bool: return l.text == preload("res://core/strings.gd").RESULT_AREA_OPEN),
+		"「次の区域が開いた」を出さない")
 	m.free()
 	return true

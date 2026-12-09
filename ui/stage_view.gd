@@ -141,7 +141,7 @@ func _process(delta: float) -> void:
 		if down and not _spit_held:
 			_spit_latch = true
 		_spit_held = down
-		var steps := B.MAX_STEPS_PER_FRAME
+		var steps := B.REPLAY_STEPS_PER_FRAME
 		if replay.is_empty():
 			_acc += delta
 			steps = int(_acc * B.TICK_HZ)

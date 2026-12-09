@@ -43,6 +43,20 @@ const PALETTE := {
 	"lamp": "#FBE7A1",
 	"bark": "#7A5232",
 	"parasol": "#D9534F",
+	"basket": "#6FB7D9",
+	"car": "#3A6EA5",
+	"mint": "#7CC6B0",
+	"concrete": "#A8A49A",
+	"house2": "#D8C8A4",
+	"apartment": "#B9B5AA",
+	"rope": "#C9A86A",
+	"buoy": "#E8562A",
+	"rust": "#B5502E",
+	"navy": "#2B4C7E",
+	"taxi": "#E9B949",
+	"bus": "#4E9F6E",
+	"office": "#7E9BB5",
+	"store": "#C9A27E",
 }
 
 
