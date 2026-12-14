@@ -1,0 +1,41 @@
+{
+ "version": 1,
+ "name": "office",
+ "scale": 1.8604651162790697,
+ "animations": {
+  "stand": {
+   "fps": 1,
+   "loop": false,
+   "frames": [
+    {
+     "x": 0,
+     "y": 0,
+     "w": 670,
+     "h": 528,
+     "pivot": [
+      335,
+      524
+     ],
+     "marks": []
+    }
+   ]
+  },
+  "crack": {
+   "fps": 1,
+   "loop": false,
+   "frames": [
+    {
+     "x": 0,
+     "y": 528,
+     "w": 670,
+     "h": 528,
+     "pivot": [
+      335,
+      524
+     ],
+     "marks": []
+    }
+   ]
+  }
+ }
+}

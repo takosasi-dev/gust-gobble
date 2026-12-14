@@ -22,40 +22,90 @@ static func radius(u: float, size_m: float) -> float:
 	return k * B.SCREEN_PX_PER_M * size_m
 
 
-## 塗る順の一覧。{"poly": PackedVector2Array, "color": Color} か {"kind": 物, "frame": 向き, "pos": 足元の点}。
-## 奥の土ぼこりと帯 → 奥の物(back)→ 体 → 手前の物(front)→ 手前の帯。back・front は orbit.gd の place() などが作る。
-static func ops(size_m: float, t: float, back_items: Array = [], front_items: Array = []) -> Array:
+## 塗る順の一覧。{"poly": PackedVector2Array, "color": Color}(体は上下で色の違う "colors" も持つ)か {"kind": 物, "frame": 向き, "pos": 足元の点}。
+## 奥の土ぼこりと帯と粒 → 奥の物(back)→ 体 → 手前の物(front)→ 手前の帯と粒と土煙。back・front は orbit.gd の place() などが作る。
+## strong(強く吸う間、FR-3)は帯を速く回して太くし、足元の土煙を濃くする(吸う力が強まったことを形で見せる)。
+static func ops(size_m: float, t: float, back_items: Array = [], front_items: Array = [], strong: bool = false) -> Array:
 	var ppm := B.SCREEN_PX_PER_M * size_m
 	var back: Array = []
 	var front: Array = []
 	var dust := Kit.color("wind_dark")
 	dust.a = B.FUNNEL_DUST_ALPHA
 	back.append({"poly": _ellipse(Vector2.ZERO, B.FUNNEL_DUST_R * ppm, B.FUNNEL_DUST_R * ppm * B.FUNNEL_TILT), "color": dust})
+	var spin_t := t * (B.FUNNEL_STRONG_SPIN if strong else 1.0)
 	for j in B.FUNNEL_BANDS:
-		_band(j, size_m, t, back, front)
+		_band(j, size_m, spin_t, back, front, B.FUNNEL_STRONG_BAND_W if strong else 1.0)
+	_debris(size_m, spin_t, back, front)
+	_puffs(size_m, t, back, front, strong)
 	var body: Array = []
+	var foot := Kit.color("wind").lerp(Kit.color("ground"), B.FUNNEL_FOOT_TINT)  # 足元は巻き上げた土の色、上は雲の色
+	var head := Kit.color("wind").lerp(Kit.color("wind_dark"), B.FUNNEL_HEAD_TINT)
 	for layer: Array in B.FUNNEL_BODY_LAYERS:
 		var left := PackedVector2Array()
 		var right := PackedVector2Array()
+		var lc := PackedColorArray()
+		var rc := PackedColorArray()
 		for i in B.FUNNEL_SEGMENTS + 1:
 			var u := float(i) / B.FUNNEL_SEGMENTS
 			var c := center(u, size_m, t)
 			var r := radius(u, size_m) * float(layer[0])
 			left.append(c + Vector2(-r, 0))
 			right.append(c + Vector2(r, 0))
+			var col := foot.lerp(head, u)
+			col.a = float(layer[1])
+			lc.append(col)
+			rc.append(col)
 		right.reverse()
-		var col := Kit.color("wind")
-		col.a = float(layer[1])
-		body.append({"poly": left + right, "color": col})
-	var cap := Kit.color("wind")  # てっぺんの口を楕円にして、平らな切り口に見せない
-	cap.a = B.FUNNEL_CAP_ALPHA
+		rc.reverse()
+		var mid := foot.lerp(head, 0.5)
+		mid.a = float(layer[1])
+		body.append({"poly": left + right, "color": mid, "colors": lc + rc})
 	var top_r := radius(1.0, size_m)
+	var cloud := Kit.color("wind_dark")  # てっぺんの雲(口を楕円にして、平らな切り口に見せない)
+	cloud.a = B.FUNNEL_CLOUD_ALPHA
+	body.append({"poly": _ellipse(center(1.0, size_m, t) + Vector2(0, -top_r * 0.08), top_r * B.FUNNEL_CLOUD_R,
+		top_r * B.FUNNEL_CLOUD_R * B.FUNNEL_TILT * 1.6), "color": cloud})
+	var cap := Kit.color("wind")
+	cap.a = B.FUNNEL_CAP_ALPHA
 	body.append({"poly": _ellipse(center(1.0, size_m, t), top_r, top_r * B.FUNNEL_TILT), "color": cap})
 	return back + back_items + body + front_items + front
 
 
+## 体の周りを螺旋で上がる小さな粒(葉や砂。回る物とは別の飾りで、数は FUNNEL_DEBRIS で決まり増えない)。
+static func _debris(size_m: float, t: float, back: Array, front: Array) -> void:
+	var ppm := B.SCREEN_PX_PER_M * size_m
+	var col := Kit.color("wind_dark").darkened(0.35)
+	col.a = B.FUNNEL_DEBRIS_ALPHA
+	for k in B.FUNNEL_DEBRIS:
+		var u := fposmod(k * 0.618034 + t * B.FUNNEL_DEBRIS_RISE, 1.0) * 0.85 + 0.05
+		var a := t * B.FUNNEL_SPIN * 1.3 + k * GOLDEN
+		var r := radius(u, size_m) * 1.1
+		var p := center(u, size_m, t) + Vector2(r * sin(a), r * B.FUNNEL_TILT * cos(a))
+		var h := B.FUNNEL_DEBRIS_SIZE * ppm * (0.6 + 0.4 * float(k % 3))
+		var spin := a * 2.0
+		var quad := PackedVector2Array()
+		for q in 4:
+			quad.append(p + Vector2(h, 0).rotated(spin + q * TAU / 4.0) * Vector2(1.0, 0.6))
+		(front if cos(a) > 0.0 else back).append({"poly": quad, "color": col})
+
+
+## 足元の土煙(地面すれすれで外へ広がって消える楕円)。強く吸う間は濃く大きい。
+static func _puffs(size_m: float, t: float, back: Array, front: Array, strong: bool) -> void:
+	var ppm := B.SCREEN_PX_PER_M * size_m
+	var base := Kit.color("wind").lerp(Kit.color("ground"), 0.6)
+	for k in B.FUNNEL_PUFFS:
+		var life := fposmod(t * B.FUNNEL_PUFF_RATE + float(k) / B.FUNNEL_PUFFS, 1.0)
+		var a := k * GOLDEN + t * 0.7
+		var d := B.FUNNEL_DUST_R * ppm * (0.5 + life * 0.9)
+		var p := Vector2(d * sin(a), d * B.FUNNEL_TILT * cos(a) - life * ppm * 0.15)
+		var r := ppm * B.FUNNEL_PUFF_R * (0.5 + life) * (1.4 if strong else 1.0)
+		var col := base
+		col.a = B.FUNNEL_PUFF_ALPHA * (1.0 - life) * (1.6 if strong else 1.0)
+		(front if cos(a) > 0.0 else back).append({"poly": _ellipse(p, r, r * 0.55), "color": col})
+
+
 ## 帯 j: 体の周りを回る螺旋の弧。区切りごとの四角(凸)にして、手前(cos > 0)と奥に分ける。
-static func _band(j: int, size_m: float, t: float, back: Array, front: Array) -> void:
+static func _band(j: int, size_m: float, t: float, back: Array, front: Array, wide: float = 1.0) -> void:
 	var ppm := B.SCREEN_PX_PER_M * size_m
 	var uc := (j + 0.5) / B.FUNNEL_BANDS
 	var a0 := t * B.FUNNEL_SPIN + j * GOLDEN
@@ -66,11 +116,13 @@ static func _band(j: int, size_m: float, t: float, back: Array, front: Array) ->
 		var u := clampf(uc + (s - 0.5) * B.FUNNEL_BAND_ARC * B.FUNNEL_BAND_SLOPE, 0.0, 1.0)
 		var r := radius(u, size_m)
 		var p := center(u, size_m, t) + Vector2(r * sin(a), r * B.FUNNEL_TILT * cos(a))
-		var w := B.FUNNEL_BAND_W * ppm * lerpf(B.FUNNEL_BAND_W_FOOT, 1.0, u) * lerpf(B.FUNNEL_BAND_TIP, 1.0, sin(PI * s))  # 上ほど太く、両端は細く
+		var w := wide * B.FUNNEL_BAND_W * ppm * lerpf(B.FUNNEL_BAND_W_FOOT, 1.0, u) * lerpf(B.FUNNEL_BAND_TIP, 1.0, sin(PI * s))  # 上ほど太く、両端は細く
 		pts.append([p, w, a])
 	for k in pts.size() - 1:
 		var p0: Vector2 = pts[k][0]
 		var p1: Vector2 = pts[k + 1][0]
+		if absf(p1.x - p0.x) < 0.05:  # 回りの真横で幅が 0 の四角は三角に割れない(見えないので描かない)
+			continue
 		var w0: float = pts[k][1] / 2.0
 		var w1: float = pts[k + 1][1] / 2.0
 		var quad := PackedVector2Array([p0 + Vector2(0, -w0), p1 + Vector2(0, -w1), p1 + Vector2(0, w1), p0 + Vector2(0, w0)])
@@ -91,7 +143,9 @@ static func paint(ci: CanvasItem, list: Array, origin: Vector2, sheets: Dictiona
 	var items := 0
 	ci.draw_set_transform(origin)
 	for op: Dictionary in list:
-		if op.has("poly"):
+		if op.has("colors"):
+			ci.draw_polygon(op["poly"], op["colors"])
+		elif op.has("poly"):
 			ci.draw_colored_polygon(op["poly"], op["color"])
 		elif sheets.has(op["kind"]):
 			Sprites.draw_frame(ci, sheets[op["kind"]], "spin", int(op["frame"]), op["pos"])

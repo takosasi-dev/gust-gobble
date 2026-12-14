@@ -116,6 +116,21 @@ const FUNNEL_BAND_POINTS := 10  # 帯 1 本を何点で結ぶか
 const FUNNEL_SPIN := 5.0  # 帯の回る速さ(rad / 秒)
 const FUNNEL_DUST_R := 0.55  # 足元の土ぼこりの半径
 const FUNNEL_DUST_ALPHA := 0.45
+# Phase 5 の作り込み(仕様書に無い値。どれも目安)
+const FUNNEL_FOOT_TINT := 0.35  # 体の足元を地面の色へ寄せる割合(巻き上げた土)
+const FUNNEL_HEAD_TINT := 0.35  # 体の上を暗い雲の色へ寄せる割合
+const FUNNEL_CLOUD_R := 1.25  # てっぺんの雲の半径(てっぺんの半径に掛ける)
+const FUNNEL_CLOUD_ALPHA := 0.3
+const FUNNEL_DEBRIS := 12  # 体の周りを上がる飾りの粒の数(回る物とは別。増えない)
+const FUNNEL_DEBRIS_SIZE := 0.035  # 粒の大きさ(大きさ(m)× 1 m の px に掛ける)
+const FUNNEL_DEBRIS_RISE := 0.25  # 粒が上がる速さ(体の高さの割合 / 秒)
+const FUNNEL_DEBRIS_ALPHA := 0.75
+const FUNNEL_PUFFS := 6  # 足元の土煙の数
+const FUNNEL_PUFF_RATE := 0.8  # 土煙が広がって消える速さ(回 / 秒)
+const FUNNEL_PUFF_R := 0.18  # 土煙の半径(大きさ(m)× 1 m の px に掛ける)
+const FUNNEL_PUFF_ALPHA := 0.35
+const FUNNEL_STRONG_SPIN := 1.8  # 強く吸う間、帯と粒が回る速さに掛ける
+const FUNNEL_STRONG_BAND_W := 1.35  # 強く吸う間、帯の太さに掛ける
 
 # 巻き込んだ物の回り方(ui/orbit.gd)
 const ORBIT_SPIN := 3.0  # 体の周りを回る速さ(rad / 秒)
@@ -136,11 +151,20 @@ const MILESTONE_MS := 1600  # 区切りの大きな表示
 const SHAKE_BREAK := 10.0  # 建物が割れた時の揺れ(px)
 const SHAKE_HIT := 5.0  # 吐いた物が当たった時
 
+# 飲める・飲めない・弾いたの見分け(ui/stage_view.gd、Phase 5。仕様書に無い値。判定は gobble.gd の can_absorb だけ)
+const BIG_BAR_PX := 5.0  # 飲めない物の足元の帯の太さ(画面の px。帯の幅は当たりの幅)
+const BIG_BAR_BUMP := 2.2  # 弾いた直後は帯をこの倍に太くする
+const BUMP_MARK_MS := 400  # 弾いた直後とみなす長さ
+const SUCK_RING_PX := 3.0  # 強く吸う間に地面に出す、吸う範囲の輪の線の太さ(画面の px)
+const BG_PARALLAX := 0.25  # 奥の背景が、地面の画面での動きに付いていく割合(区域ごとの背景、FR-21)
+const BG_ZOOM_EXP := 0.5  # 背景の縮み = カメラの寄り ^ これ(遠くの物は地面ほど縮まない)
+
 # 効果音(audio/sfx.gd)
 const SFX_VOLUME_DB := -6.0
 const SFX_VOICES := 8
 const BGM_VOLUME_DB := -8.0  # 曲(audio/bgm.gd)。設定の音量を掛ける前の大きさ(Phase 4 で足した。目安)
 const GOBBLE_PITCH := [0.15, 1.6, 7, -5]  # 物の大きさ(m)[小, 大] → 半音 [小, 大]。小さい物ほど高い
+const SFX_JITTER := [0.0, 0.7, -0.5, 1.2, -1.0, 0.3, -0.8]  # よく続けて鳴る音を鳴らすたびに足す半音(順に回す。Phase 5、目安)
 
 # --smoke(ui/main.gd)
 const SMOKE_TIMEOUT_SECONDS := 280.0  # tools/gd.py の smoke の待ち(300 秒)より短く。Phase 4 で 12 面を通すので伸ばした

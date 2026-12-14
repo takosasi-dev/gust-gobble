@@ -20,6 +20,7 @@ const Bgm := preload("res://audio/bgm.gd")
 const SMOKE_STAGE := "1-1"
 const SMOKE_NEED := ["gobble", "bump", "scatter", "milestone", "spit", "spit_hit", "building_warn", "building_break", "time_low", "stage_end"]
 const SMOKE_KEY := KEY_L  # --smoke が「左へ動く」に割り当てるキー
+const SMOKE_ART := 22  # 部品 10・建物 8・邪魔物 3・背景 1 のシート(Phase 5)
 
 # 初期の割り当て(§9.1)。[キー, ボタン, 軸, 軸の向き]。ボタン・軸の無い物は -1
 const BINDINGS := {
@@ -42,7 +43,7 @@ const UI_EXTRA := {
 var save_path := "user://save.json"  # --smoke は別の場所にする(本物の保存を触らない)
 var store: SaveStore
 var stage: StageView
-var bgm: Bgm  # 区域の曲(面を遊んでいる間と結果の画面で鳴らす)
+var bgm: Bgm  # メニューの画面はタイトルの曲、面を遊んでいる間と結果・一時停止(と、そこから開いた設定)は区域の曲
 var menus := CanvasLayer.new()
 var screen := ""  # "title" | "areas" | "stage" | "result" | "settings" | "keys" | "pause"
 var current: Control  # 今の画面(面を遊んでいる間は null)
@@ -56,6 +57,7 @@ var _smoke_plan: Array = []  # [画面, 送る動作] の列。その画面が�
 var _smoke_wait := 0
 var _smoke_screens := {}
 var _smoke_grades: Array = []
+var _smoke_menu_track_ok := true  # タイトルと区域選択の間はずっとタイトルの曲だった
 
 
 static func register_inputs() -> void:
@@ -130,7 +132,7 @@ func _apply_settings() -> void:
 	var fx := effects_of(store.data["settings"])
 	stage.set_effects(fx["shake"], fx["flash"])
 	stage.sfx.set_volume(float(store.setting("sfx")))
-	bgm.set_volume(float(store.setting("sfx")))  # 設定の音量は 1 つ(FR-18)。効果音と曲の両方に効く
+	bgm.set_volume(float(store.setting("bgm")))  # 曲の音量は別の行(Phase 5 の決定 1)
 
 
 func _set_screen(screen_name: String, node: Control) -> void:
@@ -145,8 +147,9 @@ func _set_screen(screen_name: String, node: Control) -> void:
 	_smoke_wait = 0
 
 
+## 面を離れてメニューの画面(タイトル・区域選択)へ。曲はタイトルとメニューの曲(鳴っていれば頭から鳴り直さない)。
 func _leave_stage() -> void:
-	bgm.stop()
+	bgm.play(Bgm.MENU)
 	stage.visible = false
 	stage.world = null
 	stage.snap = {}
@@ -362,9 +365,9 @@ func _next_in_area(id: String) -> String:
 
 func _smoke_setup() -> void:
 	get_tree().create_timer(B.SMOKE_TIMEOUT_SECONDS).timeout.connect(_smoke_end.bind(false))
-	# タイトル → 設定: 揺れを 1 つ変える → キーの割り当て: 左へ動くを L に → 戻る 2 回 → はじめる → 区域選択の 1-1
-	_smoke_plan = [["title", "ui_down"], ["title", "ui_accept"], ["settings", "ui_down"], ["settings", "ui_accept"],
-		["settings", "ui_down"], ["settings", "ui_down"], ["settings", "ui_accept"], ["keys", "ui_accept"], ["keys", "key"],
+	# タイトル → 設定: 揺れと曲の音量を 1 つずつ変える → キーの割り当て: 左へ動くを L に → 戻る 2 回 → はじめる → 区域選択の 1-1
+	_smoke_plan = [["title", "ui_down"], ["title", "ui_accept"], ["settings", "pick:set_shake"], ["settings", "pick:set_bgm"],
+		["settings", "pick:keys"], ["keys", "ui_accept"], ["keys", "key"],
 		["keys", "ui_cancel"], ["settings", "ui_cancel"], ["title", "ui_accept"], ["areas", "ui_accept"],
 		["stage", "pause"], ["pause", "ui_accept"],  # 1-1 の途中で止めて、つづける
 		["result", "ui_down"], ["result", "ui_down"], ["result", "ui_accept"]]  # 次の面へ・もう一度・区域選択へ の 3 つ目
@@ -377,6 +380,8 @@ func _process(_delta: float) -> void:
 	if not smoke or _smoke_plan.is_empty():
 		return
 	_smoke_screens[screen] = true
+	if screen in ["title", "areas"] and bgm.current != Bgm.TRACKS[Bgm.MENU]:
+		_smoke_menu_track_ok = false
 	var step: Array = _smoke_plan[0]
 	if screen != step[0]:
 		return
@@ -434,13 +439,23 @@ func _smoke_end(finished: bool) -> void:
 	var recorded := stage_ids.filter(func(id: String) -> bool: return not saved.stage_best(id).is_empty())
 	print("SMOKE areas_open=%d recorded=%d/%d last_open=%s bgm_loaded=%d bgm_started=%d bgm_volume=%.2f" % [saved.areas_open(), recorded.size(),
 		stage_ids.size(), saved.stage_open(stage_ids[-1], stage_ids), bgm.loaded, bgm.started, bgm.volume])
-	var ok: bool = finished and not saved.broken and _smoke_grades.size() == stage_ids.size() and not "C" in _smoke_grades
-	ok = ok and saved.areas_open() == 4 and recorded.size() == stage_ids.size() and bgm.loaded == 4 and bgm.started >= stage_ids.size()
+	var drawn: Array = stage.sprite_draws.keys()
+	drawn.sort()
+	print("SMOKE art_loaded=%d big_marks=%d drawn=%s draw=%s" % [stage.art_loaded, stage.big_marks, ",".join(drawn), stage.draw_stats()])
+	var ok: bool = finished and not saved.broken
+	# 部品 10・建物 8・邪魔物 3・背景 1 のシートが exe に入っていて読め、4 区域の背景・建物の予兆の絵・止まった放水車・壊れた防風壁を描いた
+	ok = ok and stage.art_loaded == SMOKE_ART and stage.big_marks > 0
+	ok = ok and ["bg/a1", "bg/a2", "bg/a3", "bg/a4", "water_truck/stopped", "windbreak/broken", "fan/spin", "shed/crack"].all(
+		func(k: String) -> bool: return stage.sprite_draws.has(k)) and _smoke_grades.size() == stage_ids.size() and not "C" in _smoke_grades
+	# 曲は 5 つ読めて、区域の曲は面ごとに・タイトルの曲は区域選択へ戻るたびに頭から(メニューの画面の間では鳴り直さない)
+	ok = ok and saved.areas_open() == 4 and recorded.size() == stage_ids.size() and bgm.loaded == 5 and bgm.started == stage_ids.size() * 2 + 1
+	ok = ok and _smoke_menu_track_ok
 	ok = ok and int(c.get("gobble", 0)) >= 100 and stage.late_gobbles >= 1 and SMOKE_NEED.all(func(k: String) -> bool: return int(c.get(k, 0)) >= 1)
 	ok = ok and stage.orbit_max_seen <= B.ORBIT_MAX and stage.draws > 0 and stage.painted > 0 and stage.top_draws > 0 \
 		and stage.hazard_draws > 0 and stage.water_frames > 0 and stage.wind_frames > 0 and font_ok
 	ok = ok and best.get("grade", "") == _smoke_grades[0] and (nxt == "" or saved.stage_open(nxt, stage_ids))
 	ok = ok and saved.setting("shake") == "0" and saved.key_of("move_left", KEY_A) == SMOKE_KEY
+	ok = ok and absf(float(saved.setting("bgm")) - 0.9) < 0.001 and absf(bgm.volume - 0.9) < 0.001  # 曲の音量の行(0.8 → 0.9)
 	for s: String in ["title", "settings", "keys", "areas", "stage", "pause", "result"]:
 		ok = ok and _smoke_screens.has(s)
 	if ok:

@@ -1,0 +1,41 @@
+{
+ "version": 1,
+ "name": "shed",
+ "scale": 0.5,
+ "animations": {
+  "stand": {
+   "fps": 1,
+   "loop": false,
+   "frames": [
+    {
+     "x": 0,
+     "y": 0,
+     "w": 374,
+     "h": 322,
+     "pivot": [
+      187,
+      306
+     ],
+     "marks": []
+    }
+   ]
+  },
+  "crack": {
+   "fps": 1,
+   "loop": false,
+   "frames": [
+    {
+     "x": 0,
+     "y": 322,
+     "w": 374,
+     "h": 322,
+     "pivot": [
+      187,
+      306
+     ],
+     "marks": []
+    }
+   ]
+  }
+ }
+}

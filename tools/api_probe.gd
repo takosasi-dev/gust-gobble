@@ -12,7 +12,7 @@ const METHODS := {
 	"SceneTree": ["create_timer", "quit"],
 	"OS": ["get_cmdline_user_args", "get_cmdline_args", "get_keycode_string"],
 	"CanvasItem": ["draw_colored_polygon", "draw_texture_rect", "draw_rect", "draw_string", "draw_string_outline",
-		"draw_set_transform", "queue_redraw", "draw_circle", "draw_polyline", "draw_line"],
+		"draw_set_transform", "queue_redraw", "draw_circle", "draw_polyline", "draw_line", "draw_arc", "draw_texture", "draw_polygon"],
 	"Geometry2D": ["triangulate_polygon"],
 	"Image": ["load_from_file", "get_region", "get_data"],
 	"ProjectSettings": ["globalize_path"],
@@ -38,15 +38,17 @@ const METHODS := {
 	"Script": ["get_script_constant_map"],
 	# Phase 4 の曲(audio/bgm.gd・tests/test_bgm.gd)と区域選択
 	"AudioStreamWAV": ["get_length", "instantiate_playback"],
+	"Texture2D": ["get_width", "get_height"],
 	"AudioStreamPlayback": ["start", "mix_audio"],
-	"AudioServer": ["get_mix_rate"],
+	"AudioServer": ["get_mix_rate", "get_bus_index", "add_bus", "get_bus_count", "set_bus_name", "set_bus_send", "set_bus_volume_db",
+		"get_bus_volume_db", "set_bus_mute", "is_bus_mute"],
 	}
 const PROPS := {
 	"AtlasTexture": ["atlas", "region"],
 	"InputEventKey": ["physical_keycode"],
 	"InputEventJoypadButton": ["button_index"],
 	"InputEventJoypadMotion": ["axis", "axis_value"],
-	"AudioStreamPlayer": ["stream", "pitch_scale", "volume_db", "playing"],
+	"AudioStreamPlayer": ["stream", "pitch_scale", "volume_db", "playing", "bus"],
 	"Node2D": ["position", "scale"],
 	"CanvasItem": ["material"],
 	"CanvasItemMaterial": ["blend_mode"],

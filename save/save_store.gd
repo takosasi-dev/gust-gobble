@@ -1,5 +1,5 @@
 # 記録と設定の保存(§9.10・共通 §3): user://save.json。先頭に version。読めない・形が違う時は save.broken.json に退避して新しく始める(§10)。
-# 面ごとの評価と最大の大きさ・区域の解放(FR-14: B 以上で次の面、区域の最後の面が B 以上で次の区域)・設定・キーの割り当てを持つ。
+# 面ごとの評価と最大の大きさ・区域の解放(FR-14: B 以上で次の面、区域の最後の面が B 以上で次の区域)・設定(効果音と曲の音量・揺れ・光)・キーの割り当てを持つ。
 # 書く時は .tmp に書いてから置き換える。場所は引数で変えられる(テストと --smoke は別の場所)。写し元: knock-chain の save/save_store.gd(コミット ecb5ef4)。
 extends RefCounted
 
@@ -17,7 +17,7 @@ func _init(save_path: String = "user://save.json") -> void:
 
 
 static func fresh() -> Dictionary:
-	return {"version": VERSION, "areas_open": 1, "stages": {}, "settings": {"sfx": 0.8, "shake": "full", "flash": true}, "keys": {}}
+	return {"version": VERSION, "areas_open": 1, "stages": {}, "settings": {"sfx": 0.8, "bgm": 0.8, "shake": "full", "flash": true}, "keys": {}}
 
 
 func broken_path() -> String:
@@ -66,8 +66,9 @@ static func valid(doc: Variant) -> bool:
 		if typeof(r) != TYPE_DICTIONARY or not RANK.has(r.get("grade")) or not _num(r.get("best_size")) or float(r["best_size"]) < 0.0:
 			return false
 	var s: Dictionary = doc["settings"]
-	if s.has("sfx") and not _num(s["sfx"]):
-		return false
+	for k: String in ["sfx", "bgm"]:  # 効果音の音量・曲の音量(0.4.0 までの保存に bgm は無い。無ければ load_or_new が既定で埋める)
+		if s.has(k) and not _num(s[k]):
+			return false
 	if s.has("shake") and not str(s["shake"]) in SHAKES:
 		return false
 	if s.has("flash") and typeof(s["flash"]) != TYPE_BOOL:

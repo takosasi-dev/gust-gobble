@@ -1,10 +1,12 @@
-# 効果音の再生。assets/sfx/*.wav(tools/gen_sfx.py が作る仮の音)を読み、プレイヤーを順繰りに使って重ねて鳴らす。
-# 同じ音を同じフレームに重ねない(共通 §4)。知らない名前・読めないファイルは音なしで続ける。音量は設定(set_volume)。
+# 効果音の再生。assets/sfx/*.wav(tools/gen_sfx.py が作る)を読み、プレイヤーを順繰りに使って重ねて鳴らす。
+# 同じ音を同じフレームに重ねない(共通 §4)。よく続けて鳴る音(JITTER)は鳴らすたびに音程を少し揺らす(巻き込みの音は物の大きさの音程なので揺らさない)。
+# 知らない名前・読めないファイルは音なしで続ける。音量は設定の「効果音の音量」(set_volume)。
 # 写し元: knock-chain の audio/sfx.gd(コミット 533c192。元は parry-duel の audio/sfx.gd)。音の名前をこのゲームの物にした。
 extends Node
 
 const B := preload("res://core/balance.gd")
-const NAMES: Array = ["pull", "gobble", "bump", "milestone", "spit", "whiff", "crash", "warn", "time_low", "end"]
+const NAMES: Array = ["pull", "gobble", "bump", "scatter", "milestone", "spit", "whiff", "crash", "clang", "warn", "time_low", "end"]
+const JITTER: Array = ["pull", "bump", "scatter", "crash", "clang", "spit"]  # 鳴らすたびに B.SFX_JITTER の半音を順に足す
 
 var dir := "res://assets/sfx/"
 var played := 0  # 再生を始めた回数(テストが読む)
@@ -16,6 +18,7 @@ var _voices: Array[AudioStreamPlayer] = []
 var _next := 0
 var _frame := -1
 var _this_frame := {}
+var _jitter_at := {}  # 名前 → 次に使う揺れの番号
 
 
 func _ready() -> void:
@@ -54,7 +57,12 @@ func play(sound_name: String, semitones: int = 0) -> bool:
 	_this_frame[sound_name] = true
 	var voice := _voices[_next]
 	_next = (_next + 1) % _voices.size()
-	last_pitch = pow(2.0, semitones / 12.0)
+	var st := float(semitones)
+	if sound_name in JITTER:
+		var k: int = _jitter_at.get(sound_name, 0)
+		st += float(B.SFX_JITTER[k % B.SFX_JITTER.size()])
+		_jitter_at[sound_name] = k + 1
+	last_pitch = pow(2.0, st / 12.0)
 	voice.stream = _streams[sound_name]
 	voice.pitch_scale = last_pitch
 	voice.play()

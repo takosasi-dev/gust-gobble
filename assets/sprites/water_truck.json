@@ -1,0 +1,41 @@
+{
+ "version": 1,
+ "name": "water_truck",
+ "scale": 0.6666666666666666,
+ "animations": {
+  "active": {
+   "fps": 1,
+   "loop": false,
+   "frames": [
+    {
+     "x": 0,
+     "y": 0,
+     "w": 432,
+     "h": 216,
+     "pivot": [
+      198,
+      204
+     ],
+     "marks": []
+    }
+   ]
+  },
+  "stopped": {
+   "fps": 1,
+   "loop": false,
+   "frames": [
+    {
+     "x": 0,
+     "y": 216,
+     "w": 432,
+     "h": 216,
+     "pivot": [
+      198,
+      204
+     ],
+     "marks": []
+    }
+   ]
+  }
+ }
+}

@@ -10,10 +10,15 @@ const AreaSelect := preload("res://ui/area_select.gd")
 const DIR := "user://test_main"
 
 
-static func make_main() -> Main:
+## save_text を渡すと、その中身の save.json を置いてから起動する(古い形の保存を読むテスト)。
+static func make_main(save_text: String = "") -> Main:
 	DirAccess.make_dir_recursive_absolute(DIR)
 	for f: String in DirAccess.get_files_at(DIR):
 		DirAccess.remove_absolute(DIR.path_join(f))
+	if not save_text.is_empty():
+		var f := FileAccess.open(DIR.path_join("save.json"), FileAccess.WRITE)
+		f.store_string(save_text)
+		f.close()
 	var m := Main.new()
 	m.save_path = DIR.path_join("save.json")
 	(Engine.get_main_loop() as SceneTree).root.add_child(m)
@@ -243,5 +248,50 @@ func test_last_area_does_not_open_a_missing_area() -> bool:
 	eq(m.store.areas_open(), int(last.split("-")[0]), "最後の区域の最後の面の後に、無い区域を開かない")
 	ok(not m.current.find_children("*", "Label", true, false).any(func(l: Label) -> bool: return l.text == preload("res://core/strings.gd").RESULT_AREA_OPEN),
 		"「次の区域が開いた」を出さない")
+	m.free()
+	return true
+
+
+func test_old_save_without_bgm_volume_uses_default() -> bool:
+	# 0.4.0 までの保存(settings に曲の音量 bgm が無い)で起動すると、壊れた扱いにせず既定で埋める(Phase 5 の決定 1)
+	var old := JSON.stringify({"version": 1, "areas_open": 2, "stages": {"1-1": {"grade": "A", "best_size": 4.2}},
+		"settings": {"sfx": 0.4, "shake": "half", "flash": false}, "keys": {}})
+	var m := make_main(old)
+	ok(not m.store.broken, "壊れた扱いにしない")
+	eq(m.store.areas_open(), 2, "記録は残る")
+	ok(absf(float(m.store.setting("bgm")) - float(SaveStore.fresh()["settings"]["bgm"])) < 0.001, "曲の音量は既定")
+	ok(absf(float(m.store.setting("sfx")) - 0.4) < 0.001, "効果音の音量は保存の値")
+	ok(absf(m.bgm.volume - float(SaveStore.fresh()["settings"]["bgm"])) < 0.001, "曲に既定の音量が効く")
+	m.free()
+	return true
+
+
+func test_bgm_volume_zero_mutes_bgm_bus_only() -> bool:
+	var m := make_main()
+	m.show_settings("title")
+	var s: Control = m.current
+	for i in 10:
+		s.step("bgm", -1)
+	var i := AudioServer.get_bus_index(preload("res://audio/bgm.gd").BUS)
+	ok(i >= 0 and AudioServer.is_bus_mute(i), "曲の音量 0 で母線 Bgm が無音")
+	ok(m.stage.sfx.volume > 0.0, "効果音の音量は変わらない")
+	var again := SaveStore.new(m.save_path)
+	again.load_or_new()
+	eq(float(again.setting("bgm")), 0.0, "曲の音量 0 が保存される")
+	s.step("bgm", 1)
+	ok(not AudioServer.is_bus_mute(i), "上げると鳴る")
+	m.free()
+	return true
+
+
+func test_settings_screen_fits() -> bool:
+	# 行が 4 つ(効果音の音量・曲の音量・揺れ・白い光)+ キーの割り当て・説明・戻る が 1280x720 に収まる
+	var m := make_main()
+	m.show_settings("title")
+	var s: Control = m.current
+	for k: String in ["set_sfx", "set_bgm", "set_shake", "set_flash", "keys", "back"]:
+		ok(s.find_child(k, true, false) != null, "%s がある" % k)
+	var need: Vector2 = s.box.get_combined_minimum_size()
+	ok(need.x <= B.SCREEN_W and need.y <= B.SCREEN_H, "設定の画面が画面に収まる(%s)" % need)
 	m.free()
 	return true

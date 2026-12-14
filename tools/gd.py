@@ -1,6 +1,6 @@
 """Godot と Blender を窓なしで回す入口(取り込み・テスト・書き出し・exe の smoke・絵の描き出し)。
 Godot の場所は環境変数 GODOT、Blender は BLENDER(無ければ PATH の godot / blender)。user:// は build/appdata に分ける。
-曲(assets/bgm/、git に入れない)は import・test・export・smoke・run の前に、無ければ tools/gen_bgm.py で作って取り込む。
+曲(assets/bgm/ のタイトルと区域の 5 曲、git に入れない)は import・test・export・smoke・run の前に、無ければ tools/gen_bgm.py で作って取り込む。
 写し元: knock-chain の tools/gd.py(コミット 242bcba)。竜巻の体の試し描きの絵(funnel)を足した。
 
     python tools/gd.py import
@@ -8,6 +8,7 @@ Godot の場所は環境変数 GODOT、Blender は BLENDER(無ければ PATH の
     python tools/gd.py export          build/GustGobble.exe を作る
     python tools/gd.py smoke           書き出した exe を --headless --smoke で起動し(タイトルから画面を通り、1-1〜4-3 を記録のとおり遊んで区域 4 まで開く)、終了コード 0 と SMOKE_OK を見る
     python tools/gd.py art [<物> ...]  Blender で描き出し(art_out/)、シートにまとめる(assets/sprites/)
+    python tools/gd.py run res://tools/draw_probe.gd   12 面を描かせて描画命令の数と全部の絵の状態を見る(DRAW_OK)
     python tools/gd.py funnel          竜巻の体の形を Godot から書き出し(build/funnel_ops.json)、Pillow で塗って docs/phase0-funnel.png にする
     python tools/gd.py run res://tools/<スクリプト>.gd [引数 ...]
 """

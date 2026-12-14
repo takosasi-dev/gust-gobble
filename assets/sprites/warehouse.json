@@ -1,0 +1,41 @@
+{
+ "version": 1,
+ "name": "warehouse",
+ "scale": 1.4035087719298245,
+ "animations": {
+  "stand": {
+   "fps": 1,
+   "loop": false,
+   "frames": [
+    {
+     "x": 0,
+     "y": 0,
+     "w": 666,
+     "h": 528,
+     "pivot": [
+      333,
+      522
+     ],
+     "marks": []
+    }
+   ]
+  },
+  "crack": {
+   "fps": 1,
+   "loop": false,
+   "frames": [
+    {
+     "x": 0,
+     "y": 528,
+     "w": 666,
+     "h": 528,
+     "pivot": [
+      333,
+      522
+     ],
+     "marks": []
+    }
+   ]
+  }
+ }
+}

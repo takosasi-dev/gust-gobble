@@ -55,4 +55,5 @@ PALETTE = {
     "bus": "#4E9F6E",  # バス(Phase 4)
     "office": "#7E9BB5",  # オフィスビル(Phase 4)
     "store": "#C9A27E",  # 百貨店(Phase 4)
+    "wall": "#6E7F5A",  # 防風壁の板(Phase 5)
 }

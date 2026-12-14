@@ -16,4 +16,4 @@ def build(kit):
         kit.shape("ball", "bush2", (0.12, 0.1, 0.1), (0.27, -0.02, 0.4), P["leaf"]),
     ]
     kit.turntable(parts, start=1, dirs=8)
-    return pt.spin((160, 112), (0.0, 0.3))
+    return pt.spin((160, 128), (0.0, 0.34))

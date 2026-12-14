@@ -57,6 +57,7 @@ const PALETTE := {
 	"bus": "#4E9F6E",
 	"office": "#7E9BB5",
 	"store": "#C9A27E",
+	"wall": "#6E7F5A",
 }
 
 
@@ -75,19 +76,19 @@ const UI := {
 	"done": Color("#8EE07A"),  # 目標に届いた
 	"dim": Color(0.07, 0.06, 0.1, 0.72),  # 結果の画面の下地
 	"grade": Color("#F2D04A"),
-	# 邪魔する物と建物の窓(Phase 2 は図形。絵は Phase 5)
-	"truck": Color("#C8453B"),
-	"truck_tank": Color("#B8BEC6"),
-	"truck_cab": Color("#E8E4D8"),
-	"water": Color("#5AA9E6"),
-	"wall": Color("#6E7F5A"),
-	"wall_stripe": Color("#F2D04A"),
-	"fan": Color("#4A4A52"),
-	"fan_blade": Color("#B8BEC6"),
+	"water": Color("#5AA9E6"),  # 放水車の水の筋(図形)
 	"wind_line": Color(0.95, 0.97, 1.0, 0.35),
 	"window": Color("#7FB8D4"),
+	# 飲める・飲めない・弾いたの見分け(Phase 5)。飲めない物は暗く青みに寄せ、足元に赤橙の帯。揺れて割れる前の建物は赤みに寄せる
+	"big_tint": Color(0.4, 0.44, 0.58),
+	"big_bar": Color("#FF6A4D"),
+	"warn_tint": Color("#FF9478"),
+	"suck_ring": Color(0.95, 0.97, 1.0, 0.4),
 }
 
+
+# 区域の背景の空の色(assets/sprites/bg.png の上の端の色。tests/test_art.gd が見る)。背景の絵を縮めた時に上の空いた所を塗る
+const BG_SKY := {1: Color("#47586B"), 2: Color("#4B5367"), 3: Color("#445569"), 4: Color("#3D4357")}
 
 # 画面(タイトル・区域選択・結果・設定・一時停止)
 const C_BG := Color("#2B3240")

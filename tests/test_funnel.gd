@@ -30,12 +30,13 @@ func test_same_input_same_shape() -> bool:
 
 
 func test_every_polygon_triangulates() -> bool:
-	# draw_colored_polygon は三角に割れない多角形を描かない。大きさと時刻を広く振って全部割れること
+	# draw_colored_polygon は三角に割れない多角形を描かない(エラーを出す)。大きさと時刻と強く吸うを広く振って全部割れること
+	# (0.4.0 までは回りの真横で幅 0 の帯が 1600 万に 8 個ほど割れず、smoke に「Invalid polygon data」が出ていた)
 	var bad := 0
 	var total := 0
-	for size_m: float in [0.3, 1.0, 2.5, 10.0, 60.0]:
-		for i in 40:
-			for op: Dictionary in with_orbit(size_m, i * 0.137, B.DEMO_ORBIT):
+	for size_m: float in [0.3, 1.0, 2.5, 3.75, 10.0, 16.5, 22.25, 30.25, 60.0]:
+		for i in 300:
+			for op: Dictionary in Funnel.ops(size_m, i * 0.0937, [], [], i % 2 == 1) + with_orbit(size_m, i * 0.137, B.DEMO_ORBIT):
 				if op.has("poly"):
 					total += 1
 					if Geometry2D.triangulate_polygon(op["poly"]).size() < 3:
@@ -76,4 +77,12 @@ func test_orbit_front_back_and_direction() -> bool:
 				body_at = k
 		ok(item_at >= 0 and body_at >= 0, "物か体が無い")
 		ok((item_at > body_at) == (cos(a) > 0.0), "t=%.2f で物の手前と奥が逆" % t)
+	return true
+
+
+func test_strong_suck_changes_shape() -> bool:
+	# 強く吸う間(FR-3)は帯が太く速く回り、足元の土煙が濃い(同じ時刻で形が違う)
+	ok(var_to_str(Funnel.ops(2.0, 1.3, [], [], true)) != var_to_str(Funnel.ops(2.0, 1.3, [], [], false)), "強く吸うと形が変わる")
+	var d := absi(Funnel.ops(2.0, 1.3, [], [], true).size() - Funnel.ops(2.0, 1.3, [], [], false).size())
+	ok(d <= 2, "多角形の数はほぼ変わらない(描く数を増やさない。違いは幅 0 で描かない帯だけ): 差 %d" % d)
 	return true

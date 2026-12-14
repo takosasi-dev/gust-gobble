@@ -1,0 +1,41 @@
+{
+ "version": 1,
+ "name": "two_story",
+ "scale": 0.7843137254901961,
+ "animations": {
+  "stand": {
+   "fps": 1,
+   "loop": false,
+   "frames": [
+    {
+     "x": 0,
+     "y": 0,
+     "w": 664,
+     "h": 534,
+     "pivot": [
+      332,
+      524
+     ],
+     "marks": []
+    }
+   ]
+  },
+  "crack": {
+   "fps": 1,
+   "loop": false,
+   "frames": [
+    {
+     "x": 0,
+     "y": 534,
+     "w": 664,
+     "h": 534,
+     "pivot": [
+      332,
+      524
+     ],
+     "marks": []
+    }
+   ]
+  }
+ }
+}

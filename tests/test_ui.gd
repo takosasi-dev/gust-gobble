@@ -168,3 +168,18 @@ func test_all_sounds_load() -> bool:
 		ok(s.play(n), "%s を鳴らせる(assets/sfx に WAV がある)" % n)
 	s.free()
 	return true
+
+
+func test_background_does_not_slide_when_zoom_changes() -> bool:
+	# 背景は画面の真ん中を中心に縮む: ずれ 1500 で寄りを 0.3 → 0.2 にしても、画面の真ん中にある絵の点(絵の px)は変わらない
+	var SV := preload("res://ui/stage_view.gd")
+	for zooms: Array in [[0.3, 0.2], [1.0, 0.06]]:
+		var at := []
+		for z: float in zooms:
+			var k: float = SV.bg_scale(z)
+			var tiles: Array = SV.bg_tiles(1500.0, 1280.0, k)
+			ok(tiles[0] <= 0.0 and tiles[-1] + 1280.0 * k >= B.SCREEN_W, "寄り %s で画面の幅を覆う" % z)
+			var x0: float = tiles.filter(func(x: float) -> bool: return x <= B.SCREEN_W * 0.5)[-1]
+			at.append((B.SCREEN_W * 0.5 - x0) / k)  # 真ん中にある絵の点
+		ok(absf(at[0] - at[1]) < 0.01, "寄り %s で真ん中の絵の点が %.2f → %.2f に滑った" % [zooms, at[0], at[1]])
+	return true

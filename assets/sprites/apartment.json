@@ -1,0 +1,41 @@
+{
+ "version": 1,
+ "name": "apartment",
+ "scale": 1.095890410958904,
+ "animations": {
+  "stand": {
+   "fps": 1,
+   "loop": false,
+   "frames": [
+    {
+     "x": 0,
+     "y": 0,
+     "w": 664,
+     "h": 530,
+     "pivot": [
+      332,
+      523
+     ],
+     "marks": []
+    }
+   ]
+  },
+  "crack": {
+   "fps": 1,
+   "loop": false,
+   "frames": [
+    {
+     "x": 0,
+     "y": 530,
+     "w": 664,
+     "h": 530,
+     "pivot": [
+      332,
+      523
+     ],
+     "marks": []
+    }
+   ]
+  }
+ }
+}

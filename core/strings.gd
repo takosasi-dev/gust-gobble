@@ -64,7 +64,8 @@ const PAUSE_WHY := {"key": "", "focus": "窓が選ばれていないので止め
 
 # 設定(FR-18・FR-19)
 const SETTINGS := "設定"
-const SET_SFX := "音量(効果音と曲): %d%%"
+const SET_SFX := "効果音の音量: %d%%"
+const SET_BGM := "曲の音量: %d%%"
 const SET_SHAKE := "画面の揺れ: %s"
 const SHAKE_NAMES := {"0": "なし", "half": "半分", "full": "普通"}
 const SET_FLASH := "白い光: %s"

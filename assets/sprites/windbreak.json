@@ -1,0 +1,41 @@
+{
+ "version": 1,
+ "name": "windbreak",
+ "scale": 1.25,
+ "animations": {
+  "active": {
+   "fps": 1,
+   "loop": false,
+   "frames": [
+    {
+     "x": 0,
+     "y": 0,
+     "w": 176,
+     "h": 280,
+     "pivot": [
+      56,
+      274
+     ],
+     "marks": []
+    }
+   ]
+  },
+  "broken": {
+   "fps": 1,
+   "loop": false,
+   "frames": [
+    {
+     "x": 0,
+     "y": 280,
+     "w": 176,
+     "h": 280,
+     "pivot": [
+      56,
+      274
+     ],
+     "marks": []
+    }
+   ]
+  }
+ }
+}

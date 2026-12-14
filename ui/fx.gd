@@ -8,6 +8,7 @@ const B := preload("res://core/balance.gd")
 var shake_scale := 1.0  # 0・0.5・1(B.SHAKE_LEVELS)
 var flash_on := true
 var flashes := {}  # 物の id → 光り始めた ms
+var bumps := {}  # 弾いた物の id → 弾いた ms(光の設定に関係なく持つ。飲めない印を太くする)
 var size_at := -100000  # 大きさが増えた ms
 var milestone := {}  # {size, at}
 var _shake_at := -100000
@@ -17,8 +18,10 @@ var _shake_amp := 0.0
 func on_event(e: Dictionary, now: int) -> void:
 	match e["type"]:
 		"bump":
+			var key := key_of(e)
+			bumps[key] = now
 			if flash_on:
-				flashes[int(e["id"])] = now
+				flashes[key] = now
 			_shake(B.SHAKE_BUMP, now)
 		"gobble":
 			size_at = now
@@ -29,6 +32,11 @@ func on_event(e: Dictionary, now: int) -> void:
 			_shake(B.SHAKE_BREAK, now)
 		"spit_hit":
 			_shake(B.SHAKE_HIT, now)
+
+
+## 弾いた物の印の鍵: 物は id、建物は -(id + 1)(建物の id は物の id と重なる)。
+static func key_of(e: Dictionary) -> int:
+	return -(int(e["id"]) + 1) if e.get("building", false) else int(e["id"])
 
 
 func _shake(amp: float, now: int) -> void:
@@ -52,11 +60,16 @@ func offset(now: int) -> Vector2:
 	return Vector2(sin(now * 0.091) * a, cos(now * 0.127) * a).round()
 
 
-## いま白く光らせる物の id。光を切っていれば空。
+## いま白く光らせる物の鍵(key_of)。光を切っていれば空。
 func flash_ids(now: int) -> Array:
 	if not flash_on:
 		return []
 	return flashes.keys().filter(func(id: int) -> bool: return now - int(flashes[id]) < B.FLASH_MS)
+
+
+## key(key_of の鍵)の物を弾いてから BUMP_MARK_MS の中か(光の設定に関係ない。飲めない印を太くする)。
+func bumped_recently(key: int, now: int) -> bool:
+	return bumps.has(key) and now - int(bumps[key]) < B.BUMP_MARK_MS
 
 
 ## 大きさの数字の跳ね(1 が普段)。
