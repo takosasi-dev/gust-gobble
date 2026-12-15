@@ -1,6 +1,6 @@
 # 面の画面: 経った時間ぶん world.step() を回し(1 フレームの上限は balance)、snapshot を描き、events を演出と音に渡す。時間切れで ended を出す。
 # 描く物: 区域の背景(視差)・地面と面の端・建物と邪魔物と物と部品(Blender のシート)・竜巻の体と回る物(funnel・orbit)・大きさ・残り時間・目標。
-# 置いてある物と建物は、gobble.gd の can_absorb(D-1 の式、INV-2)で飲めない物を暗く青みに寄せ、足元に当たりの幅の赤橙の帯を出す(弾いた直後は太く)。
+# 置いてある物と建物は、gobble.gd の can_absorb(D-1 の式、INV-2)で飲めない物を暗く青みに寄せ、足元に当たりの幅の橙の帯を出す(弾いた直後は太く、建物はもっと太く。帯は物を全部描いた後に描く)。
 # 判定はしない(core)。replay を渡すと入力の代わりに記録を流す(--smoke)。paused の間は進めない(FR-17)。画面の切り替えは main.gd。
 extends Node2D
 
@@ -21,6 +21,7 @@ const Gobble := preload("res://core/gobble.gd")
 const HAZARD_SHEETS := ["water_truck", "windbreak", "fan"]
 const Sfx := preload("res://audio/sfx.gd")
 const PLACED_DIRS := [0, 1, 7, 0]  # 置いてある物の向き(正面寄りを id で散らす)
+const GLOW_SHADER := "shader_type canvas_item;\nvoid fragment() { COLOR = vec4(1.0, 1.0, 1.0, texture(TEXTURE, UV).a); }\n"
 const SOUNDS := {"pull": "pull", "bump": "bump", "scatter": "scatter", "milestone": "milestone", "building_warn": "warn",
 	"building_break": "crash", "time_low": "time_low", "stage_end": "end"}
 
@@ -35,7 +36,7 @@ var sfx: Sfx
 var sheets := {}
 var view := Node2D.new()  # 面の物と竜巻。カメラの寄りと位置(と揺れ)をこのノードに置く
 var back := Node2D.new()  # 区域の背景(画面に固定、横だけ視差でずらす。揺らさない)
-var glow := Node2D.new()  # 白く光らせる物を足し算で重ねる(view の子)
+var glow := Node2D.new()  # 白く光らせる物の形を白で重ねる(view の子)
 var hazard_sheets := {}  # 邪魔物の種類 → シート
 var bg_sheet := {}
 var area := 1
@@ -64,6 +65,7 @@ var wind_frames := 0  # 扇風機の風に押されている所を描いたフ�
 var art_loaded := 0  # 読めた部品・建物・邪魔物・背景のシートの数(--smoke が exe に入っているかを見る)
 var sprite_draws := {}  # 建物・邪魔物・背景をシートで描いた数("種類/動き" → 数。--smoke と tools/draw_probe.gd が全部の状態を描いたかを見る)
 var big_marks := 0  # 飲めない印を描いた数の合計
+var _bars: Array = []  # このフレームの飲めない印(Rect2)(物を全部描いた後に描く)
 # 描く数の材料(1 フレームの描画命令の数と、_draw_view の時間。窓なしでは GPU の時間は測れない)
 var frame_cmds := 0
 var cmds_max := 0
@@ -78,9 +80,10 @@ func _ready() -> void:
 	add_child(view)
 	add_child(top)
 	view.add_child(glow)
-	var add := CanvasItemMaterial.new()
-	add.blend_mode = CanvasItemMaterial.BLEND_MODE_ADD
-	glow.material = add
+	var white := ShaderMaterial.new()  # 絵の形だけを白で塗る(足し算では暗い物・色の濃い物が白くならなかった。窓で確かめた 0.5.1)
+	white.shader = Shader.new()
+	white.shader.code = GLOW_SHADER
+	glow.material = white
 	view.draw.connect(_draw_view)
 	glow.draw.connect(_draw_glow)
 	top.draw.connect(_draw_top)
@@ -309,6 +312,10 @@ func _draw_world() -> void:
 				if big:
 					_big_mark(float(p["pos"][0]), Gobble.prop_half(float(catalog[k]["size"])), int(p["id"]), now)
 		frame_cmds += 1
+	for r: Rect2 in _bars:  # 飲めない印は手前の物より後に描く(0.5.1。看板などに隠れていた)
+		view.draw_rect(r, Kit.UI["big_bar"])
+		frame_cmds += 1
+	_bars = []
 	var placed := Orbit.place(Orbit.items_of(snap["recent_gobbled"]), size, t)
 	orbit_shown = placed["back"].size() + placed["front"].size()
 	orbit_max_seen = maxi(orbit_max_seen, orbit_shown)
@@ -317,12 +324,12 @@ func _draw_world() -> void:
 	frame_cmds += ops.size()
 
 
-## 飲めない物の印: 足元に当たりの幅(半幅 half)の赤橙の帯。弾いた直後は太い。key は fx.key_of の鍵。
-func _big_mark(x: float, half: float, key: int, now: int) -> void:
-	var th := B.BIG_BAR_PX * (B.BIG_BAR_BUMP if fx.bumped_recently(key, now) else 1.0) / cam.zoom
-	view.draw_rect(Rect2(x - half, 0.0, half * 2.0, th), Kit.UI["big_bar"])
+## 飲めない物の印: 足元に当たりの幅(半幅 half)の橙の帯。弾いた直後は太く、建物はもっと太い(BIG_BAR_BUILDING_PX)。key は fx.key_of の鍵。
+## ここでは集めるだけで、置いてある物を全部描いた後に _draw_world が描く。
+func _big_mark(x: float, half: float, key: int, now: int, px: float = B.BIG_BAR_PX) -> void:
+	var th := px * (B.BIG_BAR_BUMP if fx.bumped_recently(key, now) else 1.0) / cam.zoom
+	_bars.append(Rect2(x - half, 0.0, half * 2.0, th))
 	big_marks += 1
-	frame_cmds += 1
 
 
 ## 建物(シートの stand と crack)。揺れている間(割れる前の予兆、FR-7)はひびの入った crack を横にずらし(割れる直前ほど大きく)、赤みに寄せる。
@@ -346,7 +353,7 @@ func _draw_building(b: Dictionary, t: float, size: float, now: int) -> void:
 	_count(b["kind"] + "/" + anim)
 	frame_cmds += 1
 	if big:
-		_big_mark(x, float(b["half"]), -(int(b["id"]) + 1), now)
+		_big_mark(x, float(b["half"]), -(int(b["id"]) + 1), now, B.BIG_BAR_BUILDING_PX)
 	hazard_draws += 1
 
 
@@ -432,7 +439,7 @@ func _count(key: String) -> void:
 	sprite_draws[key] = int(sprite_draws.get(key, 0)) + 1
 
 
-## 弾いた物を白く光らせる(足し算で 2 回重ねる)。光を切ったら fx が空を返す。
+## 弾いた物を白く光らせる(GLOW_SHADER で絵の形を白く塗って上に重ねる)。光を切ったら fx が空を返す。
 func _draw_glow() -> void:
 	if snap.is_empty():
 		return
@@ -441,13 +448,11 @@ func _draw_glow() -> void:
 		return
 	for b: Dictionary in snap["buildings"]:
 		if -(int(b["id"]) + 1) in lit and sheets.has(b["kind"]) and b["state"] != "broken":
-			for k in 2:
-				Sprites.draw_frame(glow, sheets[b["kind"]], "stand", 0, Vector2(b["x"], 0.0))
+			Sprites.draw_frame(glow, sheets[b["kind"]], "stand", 0, Vector2(b["x"], 0.0))
 	for p: Dictionary in snap["props_near"]:
 		if int(p["id"]) in lit and sheets.has(p["kind"]) and p["state"] == "placed":
-			for k in 2:
-				Sprites.draw_frame(glow, sheets[p["kind"]], "spin", PLACED_DIRS[int(p["id"]) % PLACED_DIRS.size()],
-					Vector2(p["pos"][0], p["pos"][1]))
+			Sprites.draw_frame(glow, sheets[p["kind"]], "spin", PLACED_DIRS[int(p["id"]) % PLACED_DIRS.size()],
+				Vector2(p["pos"][0], p["pos"][1]))
 
 
 func _draw_top() -> void:

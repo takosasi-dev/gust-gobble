@@ -82,8 +82,10 @@ func test_auto_pause_on_focus_out_and_pad_unplug() -> bool:
 	m.stage._process(0.1)
 	var t0: int = m.stage.world.tick
 	ok(t0 > 0, "面が進む")
-	m.notification(Node.NOTIFICATION_APPLICATION_FOCUS_OUT)
+	# 本物の窓では、木の根から propagate_notification の中で届く(その間は add_child できない木がある。TrickTrail で固まった)
+	m.get_tree().root.propagate_notification(Node.NOTIFICATION_APPLICATION_FOCUS_OUT)
 	eq(m.screen, "pause", "窓のフォーカスが外れたら止まる")
+	ok(m.current != null and m.current.is_inside_tree(), "一時停止の画面が木に入っている")
 	ok(m.stage.paused, "面が止まる")
 	m.stage._process(0.5)
 	eq(m.stage.world.tick, t0, "止めている間は進まない")
@@ -106,7 +108,7 @@ func test_auto_pause_on_focus_out_and_pad_unplug() -> bool:
 	m.get_viewport().push_input(esc)
 	eq(m.screen, "stage", "もう一度 Esc でつづける")
 	m.show_title()
-	m.notification(Node.NOTIFICATION_APPLICATION_FOCUS_OUT)
+	m.get_tree().root.propagate_notification(Node.NOTIFICATION_APPLICATION_FOCUS_OUT)
 	eq(m.screen, "title", "面の外では止めない")
 	m.free()
 	return true

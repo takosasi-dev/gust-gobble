@@ -183,3 +183,76 @@ func test_background_does_not_slide_when_zoom_changes() -> bool:
 			at.append((B.SCREEN_W * 0.5 - x0) / k)  # 真ん中にある絵の点
 		ok(absf(at[0] - at[1]) < 0.01, "寄り %s で真ん中の絵の点が %.2f → %.2f に滑った" % [zooms, at[0], at[1]])
 	return true
+
+
+func test_flash_paints_white_silhouette() -> bool:
+	# 白い光は絵の形を白で塗る(0.4.0〜0.5.0 は足し算で、色の濃い物・暗い物が白くならなかった。窓で確かめた 0.5.1)
+	var v: Node2D = preload("res://ui/stage_view.gd").new()
+	v._ready()
+	var m: Material = v.glow.material
+	ok(m is ShaderMaterial, "光は ShaderMaterial で塗る")
+	var code: String = (m as ShaderMaterial).shader.code if m is ShaderMaterial else ""
+	ok(code.contains("COLOR = vec4(1.0, 1.0, 1.0, texture(TEXTURE, UV).a)"), "色は白で、形(透明度)だけを絵から取る")
+	v.free()
+	return true
+
+
+# 1 型・2 型の見え方(Machado ほか 2009、強さ 1.0。線形 RGB に掛ける)
+const PROTAN := [[0.152286, 1.052583, -0.204868], [0.114503, 0.786281, 0.099216], [-0.003882, -0.048116, 1.051998]]
+const DEUTAN := [[0.367322, 0.860646, -0.227968], [0.280085, 0.672501, 0.047413], [-0.011820, 0.042940, 0.968881]]
+
+
+## 色 c を見え方 m(空なら普通)で見た時の相対輝度。
+static func seen_luminance(c: Color, m: Array) -> float:
+	var l := [c.srgb_to_linear().r, c.srgb_to_linear().g, c.srgb_to_linear().b]
+	if not m.is_empty():
+		var s := []
+		for row: Array in m:
+			s.append(clampf(row[0] * l[0] + row[1] * l[1] + row[2] * l[2], 0.0, 1.0))
+		l = s
+	return 0.2126 * l[0] + 0.7152 * l[1] + 0.0722 * l[2]
+
+
+## コントラスト比(WCAG の式、1〜21)。
+static func contrast(a: Color, b: Color, m: Array) -> float:
+	var la := seen_luminance(a, m)
+	var lb := seen_luminance(b, m)
+	return (maxf(la, lb) + 0.05) / (minf(la, lb) + 0.05)
+
+
+func test_big_bar_stands_out_for_three_visions() -> bool:
+	# 飲めない印の帯は、下の地面・地面の縞・区域の空と 3 以上(WCAG の UI 部品の目安)、暗く寄せた物(帯の付く物と、隣の飲めない物)と 2 以上離れる。
+	# 普通・1 型・2 型の 3 つの見え方で測る。0.5.0 の #FF6A4D は地面と 1 型で 2.1 しかなく、都心で引いた時に飲めないビルが紛れた(窓で確かめた 0.5.1)
+	const Kit := preload("res://ui/kit.gd")
+	var bar: Color = Kit.UI["big_bar"]
+	var tint: Color = Kit.UI["big_tint"]
+	for vision: Array in [["普通", []], ["1 型", PROTAN], ["2 型", DEUTAN]]:
+		var m: Array = vision[1]
+		var under := {"地面": Kit.color("ground"), "地面の縞": Kit.UI["ground_stripe"]}
+		for a: int in Kit.BG_SKY:
+			under["区域 %d の空" % a] = Kit.BG_SKY[a]
+		for name: String in under:
+			var r := contrast(bar, under[name], m)
+			ok(r >= 3.0, "%s: 帯と%sのコントラスト比 %.2f が 3 より小さい" % [vision[0], name, r])
+		var worst := 99.0
+		var worst_key := ""
+		for k: String in Kit.PALETTE:
+			var r := contrast(bar, Kit.color(k) * tint, m)
+			if r < worst:
+				worst = r
+				worst_key = k
+		ok(worst >= 2.0, "%s: 帯と暗く寄せた物(%s)のコントラスト比 %.2f が 2 より小さい" % [vision[0], worst_key, worst])
+	return true
+
+
+func test_building_bar_is_thicker_and_drawn_after_props() -> bool:
+	# 建物の帯は物の帯より太い。帯は描く時に集めておき、置いてある物を全部描いた後に描く(手前の看板などに隠れない、0.5.1)
+	ok(B.BIG_BAR_BUILDING_PX >= B.BIG_BAR_PX * 2.0, "建物の帯は物の倍以上の太さ")
+	var v: Node2D = preload("res://ui/stage_view.gd").new()
+	v._ready()  # 子のノードを木に付ける(付けないと free で残る)
+	v._big_mark(100.0, 40.0, 1, 0)
+	v._big_mark(300.0, 80.0, -1, 0, B.BIG_BAR_BUILDING_PX)
+	eq(v._bars.size(), 2, "印はその場で描かずに集める")
+	ok((v._bars[1] as Rect2).size.y > (v._bars[0] as Rect2).size.y, "建物の帯の方が太い")
+	v.free()
+	return true

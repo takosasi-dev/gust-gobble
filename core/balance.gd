@@ -104,6 +104,7 @@ const FUNNEL_TILT := 0.22  # 少し上から見た傾き(輪を楕円にする �
 const FUNNEL_SWAY := 0.12  # 体のくねり(てっぺんの横ずれ)
 const FUNNEL_SWAY_HZ := 0.35  # くねりの速さ(往復 / 秒)
 const FUNNEL_SEGMENTS := 20  # 体の縁を何段に分けるか
+const FUNNEL_TOP_SEGMENTS := 48  # てっぺんの雲と口の楕円の角の数(大きいと 20 角では縁が角ばって見えた。0.5.1)
 const FUNNEL_BODY_LAYERS := [[1.0, 0.13], [0.7, 0.15], [0.4, 0.2]]  # 体を重ねる [半径の倍率, 不透明度]
 const FUNNEL_CAP_ALPHA := 0.13  # てっぺんの口(楕円)の不透明度
 const FUNNEL_BANDS := 14  # 回る帯の数
@@ -153,6 +154,7 @@ const SHAKE_HIT := 5.0  # 吐いた物が当たった時
 
 # 飲める・飲めない・弾いたの見分け(ui/stage_view.gd、Phase 5。仕様書に無い値。判定は gobble.gd の can_absorb だけ)
 const BIG_BAR_PX := 5.0  # 飲めない物の足元の帯の太さ(画面の px。帯の幅は当たりの幅)
+const BIG_BAR_BUILDING_PX := 10.0  # 飲めない建物の帯の太さ(引いた時、暗くした建物が背景の街に紛れるので太く。0.5.1)
 const BIG_BAR_BUMP := 2.2  # 弾いた直後は帯をこの倍に太くする
 const BUMP_MARK_MS := 400  # 弾いた直後とみなす長さ
 const SUCK_RING_PX := 3.0  # 強く吸う間に地面に出す、吸う範囲の輪の線の太さ(画面の px)

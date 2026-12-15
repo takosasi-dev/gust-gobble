@@ -64,10 +64,10 @@ static func ops(size_m: float, t: float, back_items: Array = [], front_items: Ar
 	var cloud := Kit.color("wind_dark")  # てっぺんの雲(口を楕円にして、平らな切り口に見せない)
 	cloud.a = B.FUNNEL_CLOUD_ALPHA
 	body.append({"poly": _ellipse(center(1.0, size_m, t) + Vector2(0, -top_r * 0.08), top_r * B.FUNNEL_CLOUD_R,
-		top_r * B.FUNNEL_CLOUD_R * B.FUNNEL_TILT * 1.6), "color": cloud})
+		top_r * B.FUNNEL_CLOUD_R * B.FUNNEL_TILT * 1.6, B.FUNNEL_TOP_SEGMENTS), "color": cloud})
 	var cap := Kit.color("wind")
 	cap.a = B.FUNNEL_CAP_ALPHA
-	body.append({"poly": _ellipse(center(1.0, size_m, t), top_r, top_r * B.FUNNEL_TILT), "color": cap})
+	body.append({"poly": _ellipse(center(1.0, size_m, t), top_r, top_r * B.FUNNEL_TILT, B.FUNNEL_TOP_SEGMENTS), "color": cap})
 	return back + back_items + body + front_items + front
 
 
@@ -130,10 +130,10 @@ static func _band(j: int, size_m: float, t: float, back: Array, front: Array, wi
 		(front if near else back).append({"poly": quad, "color": Kit.color("wind_light" if near else "wind_dark")})
 
 
-static func _ellipse(c: Vector2, rx: float, ry: float) -> PackedVector2Array:
+static func _ellipse(c: Vector2, rx: float, ry: float, segments: int = B.FUNNEL_SEGMENTS) -> PackedVector2Array:
 	var pts := PackedVector2Array()
-	for i in B.FUNNEL_SEGMENTS:
-		var a := TAU * i / B.FUNNEL_SEGMENTS
+	for i in segments:
+		var a := TAU * i / segments
 		pts.append(c + Vector2(rx * cos(a), ry * sin(a)))
 	return pts
 
